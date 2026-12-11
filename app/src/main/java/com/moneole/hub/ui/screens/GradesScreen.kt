@@ -1,6 +1,28 @@
 package com.moneole.hub.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.moneole.hub.domain.SubjectAverage
+import com.moneole.hub.ui.components.GradientSurface
+import com.moneole.hub.ui.components.SegmentedPill
+import com.moneole.hub.ui.components.SubjectIcon
+import com.moneole.hub.ui.theme.subjectColor
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,11 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Grade
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +52,6 @@ import com.moneole.hub.ui.components.AppCard
 import com.moneole.hub.ui.components.FilterChipsRow
 import com.moneole.hub.ui.components.RefreshableList
 import com.moneole.hub.ui.components.SearchField
-import com.moneole.hub.ui.components.SubjectBadge
 import com.moneole.hub.ui.components.SyncLine
 import com.moneole.hub.utils.formatNumber
 import com.moneole.hub.viewmodel.GradeSort
@@ -63,17 +80,7 @@ fun GradesScreen(vm: GradesViewModel, snackbar: SnackbarHostState) {
             if (s.periods.isNotEmpty()) item(key = "periods") {
                 FilterChipsRow(s.periods.map { it.code to it.name }, f.periodCode ?: "", vm::setPeriod)
             }
-            item(key = "tab") {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    GradesTab.entries.forEachIndexed { i, t ->
-                        SegmentedButton(
-                            selected = f.tab == t,
-                            onClick = { vm.setTab(t) },
-                            shape = SegmentedButtonDefaults.itemShape(i, GradesTab.entries.size),
-                        ) { Text(t.label) }
-                    }
-                }
-            }
+            item(key = "tab") { SegmentedPill(GradesTab.entries.map { it to it.label }, f.tab, vm::setTab) }
         },
     ) { _ ->
         s.selectedPeriod?.let { p -> item(key = "avg") { GeneralAverageCard(p) } }
@@ -101,38 +108,39 @@ fun GradesScreen(vm: GradesViewModel, snackbar: SnackbarHostState) {
             GradesTab.AVERAGES -> {
                 val subjects = s.selectedPeriod?.subjects.orEmpty()
                 if (subjects.isEmpty()) item(key = "noAvg") { InfoText("Aucune moyenne par matière publiée pour cette période.") }
-                else item(key = "avgList") {
-                    AppCard {
-                        Column {
-                            subjects.forEachIndexed { i, sa ->
-                                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        SubjectBadge(sa.code, sa.name)
-                                        if (sa.teachers.isNotBlank()) {
-                                            Text(sa.teachers, style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(start = 18.dp))
-                                        }
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(formatNumber(sa.average), style = MaterialTheme.typography.titleSmall)
-                                        Text(
-                                            buildString {
-                                                sa.classAverage?.let { append("classe ${formatNumber(it)}") }
-                                                if (sa.computed) { if (isNotEmpty()) append(" · "); append("calculée") }
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                else items(subjects, key = { "avg_${it.code}_${it.name}" }) { sa -> SubjectAverageRow(sa) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubjectAverageRow(sa: SubjectAverage) {
+    val color = subjectColor(sa.code.ifBlank { sa.name })
+    val progress by animateFloatAsState(((sa.average ?: 0.0) / 20.0).toFloat().coerceIn(0f, 1f), tween(700), label = "avg")
+    AppCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SubjectIcon(sa.code, sa.name, 38.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(sa.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(
+                            sa.teachers.takeIf { it.isNotBlank() },
+                            sa.classAverage?.let { "classe ${formatNumber(it)}" },
+                            "calculée".takeIf { sa.computed },
+                        ).joinToString("  ·  "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                 }
+                Text(formatNumber(sa.average), style = MaterialTheme.typography.titleMedium, color = color)
+            }
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.12f))) {
+                Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.7f), color))))
             }
         }
     }
@@ -140,27 +148,37 @@ fun GradesScreen(vm: GradesViewModel, snackbar: SnackbarHostState) {
 
 @Composable
 private fun GeneralAverageCard(p: Period) {
-    AppCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Moyenne générale", style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(p.name, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val target = ((p.generalAverage ?: 0.0) / 20.0).toFloat().coerceIn(0f, 1f)
+    val progress by animateFloatAsState(target, tween(900), label = "general")
+    GradientSurface(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Moyenne générale", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f))
+                Text(p.name, style = MaterialTheme.typography.titleMedium, color = Color.White)
                 p.classAverage?.let {
-                    Text("Moyenne de la classe : ${formatNumber(it)}", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Classe : ${formatNumber(it)}", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
                 }
                 if (p.generalAverageComputed) {
                     Text("Calculée à partir des moyennes par matière", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        color = Color.White.copy(alpha = 0.7f))
                 }
             }
-            Text(
-                if (p.generalAverage != null) formatNumber(p.generalAverage) else "–",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.secondary,
-            )
+            Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val stroke = 10.dp.toPx()
+                    val inset = stroke / 2
+                    val arcSize = Size(size.width - stroke, size.height - stroke)
+                    drawArc(Color.White.copy(alpha = 0.18f), -90f, 360f, false, Offset(inset, inset), arcSize,
+                        style = Stroke(stroke, cap = StrokeCap.Round))
+                    drawArc(Color.White, -90f, 360f * progress, false, Offset(inset, inset), arcSize,
+                        style = Stroke(stroke, cap = StrokeCap.Round))
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (p.generalAverage != null) formatNumber(p.generalAverage) else "–",
+                        style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                    Text("/ 20", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                }
+            }
         }
     }
 }

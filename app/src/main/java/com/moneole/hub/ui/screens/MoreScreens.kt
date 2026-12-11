@@ -1,5 +1,13 @@
 package com.moneole.hub.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import com.moneole.hub.ui.components.GradientSurface
+import com.moneole.hub.ui.components.IconTile
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,7 +35,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,36 +74,44 @@ private fun ScreenColumn(content: androidx.compose.foundation.lazy.LazyListScope
 
 @Composable
 fun MoreScreen(onNavigate: (String) -> Unit) {
-    val entries = listOf(
-        Triple(Icons.Outlined.EventBusy, "Absences et retards", Routes.ABSENCES),
-        Triple(Icons.Outlined.Gavel, "Vie scolaire", Routes.VIE_SCOLAIRE),
-        Triple(Icons.Outlined.Mail, "Messages", Routes.MESSAGES),
-        Triple(Icons.Outlined.Timeline, "Activité récente", Routes.TIMELINE),
-        Triple(Icons.Outlined.Person, "Profil", Routes.PROFILE),
-        Triple(Icons.Outlined.Settings, "Paramètres", Routes.SETTINGS),
+    val main = listOf(
+        MenuEntry(Icons.Outlined.EventBusy, "Absences et retards", "Compteurs, motifs, justificatifs", Routes.ABSENCES, Color(0xFFEF4444)),
+        MenuEntry(Icons.Outlined.Gavel, "Vie scolaire", "Sanctions, punitions, encouragements", Routes.VIE_SCOLAIRE, Color(0xFFF59E0B)),
+        MenuEntry(Icons.Outlined.Mail, "Messages", "Messagerie EcoleDirecte", Routes.MESSAGES, Color(0xFF3B82F6)),
+        MenuEntry(Icons.Outlined.Timeline, "Activité récente", "Fil des dernières nouveautés", Routes.TIMELINE, Color(0xFF8B5CF6)),
+    )
+    val account = listOf(
+        MenuEntry(Icons.Outlined.Person, "Profil", "Élève, classe, établissement", Routes.PROFILE, Color(0xFF10B981)),
+        MenuEntry(Icons.Outlined.Settings, "Paramètres", "Thème, Pronote, déconnexion", Routes.SETTINGS, Color(0xFF64748B)),
     )
     ScreenColumn {
-        item {
-            AppCard(contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp)) {
-                Column {
-                    entries.forEachIndexed { i, (icon, label, route) ->
-                        if (i > 0) HorizontalDivider(Modifier.padding(start = 56.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                        MenuRow(icon, label) { onNavigate(route) }
-                    }
-                }
-            }
-        }
+        item { SectionHeader("Vie de l'élève") }
+        item { MenuCard(main, onNavigate) }
+        item { SectionHeader("Compte") }
+        item { MenuCard(account, onNavigate) }
     }
 }
 
+private data class MenuEntry(val icon: ImageVector, val label: String, val subtitle: String, val route: String, val color: Color)
+
 @Composable
-private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    ClickableRow(onClick) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(16.dp))
-            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun MenuCard(entries: List<MenuEntry>, onNavigate: (String) -> Unit) {
+    AppCard(contentPadding = PaddingValues(6.dp)) {
+        Column {
+            entries.forEachIndexed { i, e ->
+                if (i > 0) HorizontalDivider(Modifier.padding(start = 64.dp, end = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                ClickableRow({ onNavigate(e.route) }) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconTile(e.icon, e.color, 42.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(e.label, style = MaterialTheme.typography.titleSmall)
+                            Text(e.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
         }
     }
 }
@@ -110,16 +125,17 @@ fun ProfileScreen(vm: SettingsViewModel, onLoggedOut: () -> Unit) {
 
     ScreenColumn {
         item {
-            AppCard {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth(),
+            GradientSurface(Modifier.fillMaxWidth()) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Avatar(profile?.firstName, profile?.photoUrl, 72.dp)
-                    Text(profile?.fullName.orEmpty().ifBlank { "Élève" }, style = MaterialTheme.typography.titleLarge)
+                    Avatar(profile?.firstName, profile?.photoUrl, 92.dp,
+                        ring = Brush.linearGradient(listOf(Color.White, Color.White.copy(alpha = 0.4f))))
+                    Text(profile?.fullName.orEmpty().ifBlank { "Élève" }, style = MaterialTheme.typography.headlineSmall, color = Color.White)
                     Text(
                         listOfNotNull(profile?.className?.takeIf { it.isNotBlank() }, profile?.school?.takeIf { it.isNotBlank() })
-                            .joinToString(" · "),
+                            .joinToString("  ·  "),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color.White.copy(alpha = 0.85f),
                     )
                 }
             }
@@ -151,13 +167,13 @@ fun SettingsScreen(vm: SettingsViewModel, onLoggedOut: () -> Unit) {
         item { SectionHeader("Affichage") }
         item {
             AppCard {
-                SwitchRow(Icons.Outlined.DarkMode, "Mode sombre", "Thème clair par défaut", dark, vm::setDarkMode)
+                SwitchRow(Icons.Outlined.DarkMode, Color(0xFF6366F1), "Mode sombre", "Thème clair par défaut", dark, vm::setDarkMode)
             }
         }
         item { SectionHeader("Sources") }
         item {
             AppCard {
-                SwitchRow(Icons.Outlined.School, "Activer Pronote",
+                SwitchRow(Icons.Outlined.School, Color(0xFF10B981), "Activer Pronote",
                     "Affiche le choix Pronote à la connexion. Désactivé : tout le module Pronote est masqué.",
                     pronote, vm::setPronoteEnabled)
             }
@@ -183,12 +199,12 @@ fun SettingsScreen(vm: SettingsViewModel, onLoggedOut: () -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(icon: ImageVector, title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(icon: ImageVector, color: Color, title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.width(16.dp))
+        IconTile(icon, color, 42.dp)
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(8.dp))
@@ -199,10 +215,15 @@ private fun SwitchRow(icon: ImageVector, title: String, subtitle: String, checke
 @Composable
 private fun LogoutButton(onClick: () -> Unit) {
     val error = LocalStatusColors.current.error
-    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(error.copy(alpha = 0.10f))
+            .clickable(onClick = onClick).padding(vertical = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Icon(Icons.AutoMirrored.Outlined.Logout, null, tint = error)
-        Spacer(Modifier.width(8.dp))
-        Text("Déconnexion", color = error)
+        Spacer(Modifier.width(10.dp))
+        Text("Déconnexion", color = error, style = MaterialTheme.typography.titleSmall)
     }
 }
 

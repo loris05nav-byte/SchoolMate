@@ -187,6 +187,9 @@ class EdAuthRepository(
     }
 
     private suspend fun requestDoubleAuthQuestion(p: Pending): LoginOutcome {
+        // Le jeton de double authentification peut n'arriver que dans l'en-tête 2FA-Token :
+        // il sert alors aussi de X-Token pour le questionnaire.
+        if (tokens.token.isNullOrBlank()) tokens.update(p.twoFaToken)
         val resp = api.doubleAuth("get", p.twoFaToken, edBody())
         resp.headers()["2FA-Token"]?.let { p.twoFaToken = it }
         resp.headers()["X-Token"]?.let { tokens.update(it) }

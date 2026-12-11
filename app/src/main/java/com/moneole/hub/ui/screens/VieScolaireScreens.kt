@@ -1,5 +1,10 @@
 package com.moneole.hub.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,12 +59,10 @@ fun AbsencesScreen(vm: AbsencesViewModel, snackbar: SnackbarHostState) {
         header = {
             item(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
             item(key = "counters") {
-                AppCard {
-                    Row {
-                        Counter("Absences", s.totalAbsences, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                        Counter("Retards", s.totalDelays, status.warning, Modifier.weight(1f))
-                        Counter("Non justifiées", s.unjustified, status.error, Modifier.weight(1f))
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Counter("Absences", s.totalAbsences, status.accent, Modifier.weight(1f))
+                    Counter("Retards", s.totalDelays, status.warning, Modifier.weight(1f))
+                    Counter("Non justifiées", s.unjustified, status.error, Modifier.weight(1f))
                 }
             }
             item(key = "search") { SearchField(s.query, vm::setQuery, "Rechercher un motif, une date…") }
@@ -72,16 +75,21 @@ fun AbsencesScreen(vm: AbsencesViewModel, snackbar: SnackbarHostState) {
 
 @Composable
 private fun Counter(label: String, value: Int, color: Color, modifier: Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value.toString(), style = MaterialTheme.typography.headlineSmall, color = color)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(
+        modifier.clip(RoundedCornerShape(20.dp))
+            .background(Brush.verticalGradient(listOf(color.copy(alpha = 0.18f), color.copy(alpha = 0.06f))))
+            .padding(vertical = 16.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(value.toString(), style = MaterialTheme.typography.headlineMedium, color = color)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
     }
 }
 
 @Composable
 private fun AbsenceCard(a: AbsenceItem) {
     val status = LocalStatusColors.current
-    AppCard {
+    AppCard(accent = if (a.justified) status.success else status.error) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusBadge(if (a.isDelay) "Retard" else "Absence", if (a.isDelay) status.warning else MaterialTheme.colorScheme.primary)
@@ -140,7 +148,7 @@ private fun SanctionCard(s: SanctionItem) {
         s.isPunishment -> status.warning
         else -> status.error
     }
-    AppCard {
+    AppCard(accent = color) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (s.isEncouragement) {

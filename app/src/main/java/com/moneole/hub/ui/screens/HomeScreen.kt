@@ -1,6 +1,19 @@
 package com.moneole.hub.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.Brush
+import com.moneole.hub.ui.components.GlassTile
+import com.moneole.hub.ui.components.GradientSurface
+import com.moneole.hub.ui.components.RefreshIcon
+import com.moneole.hub.ui.components.syncText
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -66,8 +79,6 @@ fun HomeScreen(vm: HomeViewModel, snackbar: SnackbarHostState, onNavigate: (Stri
 
     val today = LocalDate.now()
     val now = LocalDateTime.now()
-    val status = LocalStatusColors.current
-
     val grades = (s.grades as? LoadState.Success)?.data
     val period = grades?.currentPeriod()
     val homework = (s.homework as? LoadState.Success)?.data?.items.orEmpty()
@@ -76,6 +87,7 @@ fun HomeScreen(vm: HomeViewModel, snackbar: SnackbarHostState, onNavigate: (Stri
     val nextLesson = lessons.firstOrNull { !it.isCancelled && it.end.isAfter(now) }
     val unjustified = (s.vieScolaire as? LoadState.Success)?.data?.absences?.count { !it.justified }
 
+    LightStatusBarIcons()
     PullToRefreshBox(
         isRefreshing = s.refreshing,
         onRefresh = vm::refresh,
@@ -84,80 +96,97 @@ fun HomeScreen(vm: HomeViewModel, snackbar: SnackbarHostState, onNavigate: (Stri
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxHeight().widthIn(max = 720.dp).fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "header") {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(s.profile?.firstName, s.profile?.photoUrl, 52.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Bonjour ${s.profile?.firstName?.ifBlank { null } ?: ""}".trim(),
-                                style = MaterialTheme.typography.titleLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+            item(key = "hero") {
+                GradientSurface(
+                    Modifier.bleed(16.dp).fillMaxWidth(),
+                    shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp, topStart = 0.dp, topEnd = 0.dp),
+                ) {
+                    Column(
+                        Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Avatar(
+                                s.profile?.firstName, s.profile?.photoUrl, 56.dp,
+                                ring = Brush.linearGradient(listOf(Color.White, Color.White.copy(alpha = 0.4f))),
                             )
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Bonjour 👋", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.8f))
+                                Text(
+                                    s.profile?.firstName?.ifBlank { null } ?: "",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Box(
+                                Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f))
+                                    .clickable(enabled = !s.refreshing, onClick = vm::refresh),
+                                contentAlignment = Alignment.Center,
+                            ) { RefreshIcon(s.refreshing, Color.White, Modifier.size(22.dp)) }
+                        }
+                        val info = listOfNotNull(
+                            s.profile?.className?.takeIf { it.isNotBlank() },
+                            s.profile?.school?.takeIf { it.isNotBlank() },
+                        )
+                        if (info.isNotEmpty()) {
                             Text(
-                                listOfNotNull(
-                                    s.profile?.className?.takeIf { it.isNotBlank() },
-                                    s.profile?.school?.takeIf { it.isNotBlank() },
-                                ).joinToString(" · "),
+                                info.joinToString("  ·  "),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color.White.copy(alpha = 0.85f),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(today.longFr(), style = MaterialTheme.typography.titleSmall, color = Color.White, modifier = Modifier.weight(1f))
+                            Text(
+                                syncText(s.lastSync, s.refreshing),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.75f),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StatTile(
+                                Modifier.weight(1f), Icons.Outlined.Grade, "Moyenne",
+                                when {
+                                    s.grades is LoadState.Loading -> null
+                                    period?.generalAverage != null -> formatNumber(period.generalAverage)
+                                    else -> "–"
+                                },
+                                if (period?.generalAverageComputed == true) "calculée" else period?.name,
+                            ) { onNavigate(Routes.GRADES) }
+                            StatTile(
+                                Modifier.weight(1f), Icons.AutoMirrored.Outlined.Assignment, "Devoirs à faire",
+                                if (s.homework is LoadState.Loading) null else if (s.homework is LoadState.Error) "–" else todo.size.toString(),
+                                todo.count { it.dueDate == today.plusDays(1) }.takeIf { it > 0 }?.let { "$it pour demain" },
+                            ) { onNavigate(Routes.HOMEWORK) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StatTile(
+                                Modifier.weight(1f), Icons.Outlined.Schedule, "Prochain cours",
+                                when {
+                                    s.lessons is LoadState.Loading -> null
+                                    nextLesson != null -> nextLesson.start.hourMinute()
+                                    else -> "–"
+                                },
+                                nextLesson?.subjectName,
+                            ) { onNavigate(Routes.TIMETABLE) }
+                            StatTile(
+                                Modifier.weight(1f), Icons.Outlined.EventBusy, "Abs. non justifiées",
+                                if (s.vieScolaire is LoadState.Loading) null else unjustified?.toString() ?: "–",
+                                null,
+                            ) { onNavigate(Routes.ABSENCES) }
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(today.longFr(), style = MaterialTheme.typography.titleSmall)
-                    SyncLine(s.lastSync, s.refreshing, vm::refresh)
                 }
             }
             if (s.offline) item(key = "offline") { OfflineBanner(s.lastSync) }
-
-            item(key = "stats") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        StatCard(
-                            Modifier.weight(1f), Icons.Outlined.Grade, "Moyenne générale",
-                            when {
-                                s.grades is LoadState.Loading -> null
-                                period?.generalAverage != null -> formatNumber(period.generalAverage) + "/20"
-                                else -> "–"
-                            },
-                            if (period?.generalAverageComputed == true) "calculée" else period?.name,
-                            MaterialTheme.colorScheme.secondary,
-                        ) { onNavigate(Routes.GRADES) }
-                        StatCard(
-                            Modifier.weight(1f), Icons.AutoMirrored.Outlined.Assignment, "Devoirs à faire",
-                            if (s.homework is LoadState.Loading) null else if (s.homework is LoadState.Error) "–" else todo.size.toString(),
-                            todo.count { it.dueDate == today.plusDays(1) }.takeIf { it > 0 }?.let { "$it pour demain" },
-                            status.warning,
-                        ) { onNavigate(Routes.HOMEWORK) }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        StatCard(
-                            Modifier.weight(1f), Icons.Outlined.Schedule, "Prochain cours",
-                            when {
-                                s.lessons is LoadState.Loading -> null
-                                nextLesson != null -> nextLesson.start.hourMinute()
-                                else -> "–"
-                            },
-                            nextLesson?.subjectName,
-                            status.success,
-                        ) { onNavigate(Routes.TIMETABLE) }
-                        StatCard(
-                            Modifier.weight(1f), Icons.Outlined.EventBusy, "Absences non justifiées",
-                            if (s.vieScolaire is LoadState.Loading) null else unjustified?.toString() ?: "–",
-                            null,
-                            status.error,
-                        ) { onNavigate(Routes.ABSENCES) }
-                    }
-                }
-            }
 
             // ----- Aujourd'hui -----
             item(key = "todayHeader") { SectionHeader("Aujourd'hui", onSeeAll = { onNavigate(Routes.TIMETABLE) }) }
@@ -225,23 +254,29 @@ private fun <T> LazyListScope.section(
 }
 
 @Composable
-private fun StatCard(
+private fun StatTile(
     modifier: Modifier,
     icon: ImageVector,
     label: String,
     value: String?,
     caption: String?,
-    tint: Color,
     onClick: () -> Unit,
 ) {
-    AppCard(modifier, onClick = onClick, contentPadding = PaddingValues(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
-            if (value == null) ShimmerBlock(Modifier.fillMaxWidth(0.5f), 22.dp)
-            else Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(caption ?: " ", style = MaterialTheme.typography.labelSmall, color = tint,
+    GlassTile(modifier, onClick = onClick) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (value == null) {
+                Box(Modifier.padding(vertical = 4.dp).fillMaxWidth(0.5f).height(24.dp).clip(RoundedCornerShape(8.dp))
+                    .background(Color.White.copy(alpha = 0.2f)))
+            } else {
+                Text(value, style = MaterialTheme.typography.headlineSmall, color = Color.White, maxLines = 1)
+            }
+            Text(caption ?: " ", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -277,5 +312,27 @@ private fun TomorrowSummary(lessons: List<Lesson>, onClick: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Fait déborder un élément de [h] de chaque côté (hero pleine largeur dans une liste avec marges). */
+private fun Modifier.bleed(h: androidx.compose.ui.unit.Dp) = this.layout { measurable, constraints ->
+    val extra = h.roundToPx() * 2
+    val placeable = measurable.measure(
+        constraints.copy(minWidth = constraints.minWidth + extra, maxWidth = constraints.maxWidth + extra),
+    )
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-h.roundToPx(), 0) }
+}
+
+/** Icônes de barre d'état claires tant que l'accueil (fond en dégradé) est affiché. */
+@Composable
+fun LightStatusBarIcons() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val dark = com.moneole.hub.ui.theme.LocalBrand.current.isDark
+    androidx.compose.runtime.DisposableEffect(view, dark) {
+        val window = (view.context as? android.app.Activity)?.window
+        val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+        controller?.isAppearanceLightStatusBars = false
+        onDispose { controller?.isAppearanceLightStatusBars = !dark }
     }
 }

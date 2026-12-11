@@ -1,6 +1,31 @@
 package com.moneole.hub.ui.navigation
 
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.moneole.hub.ui.components.softCard
+import com.moneole.hub.ui.theme.LocalBrand
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -15,16 +40,11 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,13 +105,13 @@ object Routes {
     fun message(id: Long) = "message/$id"
 }
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
+private data class Tab(val route: String, val label: String, val icon: ImageVector, val short: String = label)
 
 private val tabs = listOf(
     Tab(Routes.HOME, "Accueil", Icons.Outlined.Home),
     Tab(Routes.GRADES, "Notes", Icons.Outlined.Grade),
     Tab(Routes.HOMEWORK, "Devoirs", Icons.AutoMirrored.Outlined.Assignment),
-    Tab(Routes.TIMETABLE, "Emploi du temps", Icons.Outlined.CalendarMonth),
+    Tab(Routes.TIMETABLE, "Emploi du temps", Icons.Outlined.CalendarMonth, "EDT"),
     Tab(Routes.MORE, "Plus", Icons.Outlined.MoreHoriz),
 )
 
@@ -138,35 +158,22 @@ fun AppRoot() {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             if (!isLogin && route != Routes.HOME) {
-                TopAppBar(
-                    title = { Text(titleFor(route), style = MaterialTheme.typography.titleLarge) },
-                    navigationIcon = {
-                        if (!isTopLevel) {
-                            IconButton(onClick = { nav.popBackStack() }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour")
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                LargeHeader(
+                    title = titleFor(route),
+                    onBack = if (!isTopLevel) ({ nav.popBackStack(); Unit }) else null,
                 )
             }
         },
         bottomBar = {
             if (!isLogin) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    tabs.forEach { tab ->
-                        val selected = route == tab.route || (tab.route == Routes.MORE && route in moreChildren)
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { nav.navigateTab(tab.route) },
-                            icon = { Icon(tab.icon, null) },
-                            label = { Text(tab.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
-                        )
-                    }
-                }
+                FloatingTabBar(
+                    selectedRoute = tabs.firstOrNull { route == it.route || (it.route == Routes.MORE && route in moreChildren) }?.route,
+                    onSelect = { nav.navigateTab(it) },
+                )
             }
         },
     ) { padding ->
@@ -174,7 +181,7 @@ fun AppRoot() {
             navController = nav,
             startDestination = start,
             modifier = Modifier.padding(padding),
-            enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 12 } },
+            enterTransition = { fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 10 } },
             exitTransition = { fadeOut(tween(180)) },
             popEnterTransition = { fadeIn(tween(220)) },
             popExitTransition = { fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 12 } },
@@ -212,6 +219,65 @@ fun AppRoot() {
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(appViewModel { SettingsViewModel(it) }) { nav.goToLoginAfterLogout() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LargeHeader(title: String, onBack: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            Box(
+                Modifier.size(42.dp).softCard(CircleShape, 6.dp).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour", Modifier.size(20.dp)) }
+            Spacer(Modifier.width(12.dp))
+        } else {
+            Spacer(Modifier.width(4.dp))
+        }
+        AnimatedContent(targetState = title, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "title") {
+            Text(it, style = MaterialTheme.typography.headlineMedium, maxLines = 1)
+        }
+    }
+}
+
+/** Barre d'onglets flottante : l'onglet actif s'étire en pilule dégradée avec son libellé. */
+@Composable
+private fun FloatingTabBar(selectedRoute: String?, onSelect: (String) -> Unit) {
+    val brand = LocalBrand.current
+    Box(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().softCard(RoundedCornerShape(30.dp), 18.dp).padding(6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { tab ->
+                val selected = tab.route == selectedRoute
+                val tint by animateColorAsState(
+                    if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, label = "tabTint",
+                )
+                Row(
+                    Modifier
+                        .animateContentSize(tween(250))
+                        .clip(RoundedCornerShape(50))
+                        .then(if (selected) Modifier.background(brand.accent) else Modifier)
+                        .clickable { onSelect(tab.route) }
+                        .padding(horizontal = if (selected) 16.dp else 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(tab.icon, tab.label, tint = tint, modifier = Modifier.size(22.dp))
+                    if (selected) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(tab.short, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+                    }
+                }
             }
         }
     }

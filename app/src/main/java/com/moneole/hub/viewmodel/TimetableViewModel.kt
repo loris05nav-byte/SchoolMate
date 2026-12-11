@@ -73,6 +73,7 @@ class TimetableViewModel(private val repo: EdRepository) : ViewModel() {
     fun setQuery(q: String) { query.value = q }
     fun setSubject(code: String?) { subject.value = code }
     fun today() = goTo(LocalDate.now())
+    fun goToDate(d: LocalDate) { mode.value = TimetableMode.DAY; goTo(d) }
     fun previous() = goTo(if (mode.value == TimetableMode.DAY) date.value.minusDays(1) else date.value.minusWeeks(1))
     fun next() = goTo(if (mode.value == TimetableMode.DAY) date.value.plusDays(1) else date.value.plusWeeks(1))
 

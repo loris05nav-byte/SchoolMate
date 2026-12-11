@@ -7,16 +7,21 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import com.moneole.hub.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object Palette {
-    val Background = Color(0xFFF6F7F9)
+    val Background = Color(0xFFF4F6FB)
     val Surface = Color(0xFFFFFFFF)
     val Primary = Color(0xFF1B2A4A)
     val Accent = Color(0xFF2563EB)
@@ -71,9 +76,9 @@ private val DarkColors = darkColorScheme(
     secondaryContainer = Color(0xFF1E3A8A),
     onSecondaryContainer = Color(0xFFDCE7FD),
     tertiary = Color(0xFF4ADE80),
-    background = Color(0xFF0F1420),
+    background = Color(0xFF0B0F1A),
     onBackground = Color(0xFFE5E7EB),
-    surface = Color(0xFF171D2B),
+    surface = Color(0xFF141A29),
     onSurface = Color(0xFFE5E7EB),
     surfaceVariant = Color(0xFF232A3B),
     onSurfaceVariant = Color(0xFF9CA3AF),
@@ -86,33 +91,84 @@ private val DarkColors = darkColorScheme(
     onError = Color(0xFF450A0A),
 )
 
+val Jakarta = FontFamily(
+    Font(R.font.jakarta_regular, FontWeight.Normal),
+    Font(R.font.jakarta_medium, FontWeight.Medium),
+    Font(R.font.jakarta_semibold, FontWeight.SemiBold),
+    Font(R.font.jakarta_bold, FontWeight.Bold),
+    Font(R.font.jakarta_extrabold, FontWeight.ExtraBold),
+)
+
+private fun t(size: Int, line: Int, weight: FontWeight, spacing: Double = 0.0) = TextStyle(
+    fontFamily = Jakarta, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = spacing.sp,
+)
+
 private val AppTypography = Typography(
-    headlineSmall = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
-    titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
-    titleSmall = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 22.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
-    labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
-    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+    displaySmall = t(34, 40, FontWeight.ExtraBold, -0.5),
+    headlineMedium = t(28, 34, FontWeight.ExtraBold, -0.4),
+    headlineSmall = t(24, 30, FontWeight.ExtraBold, -0.3),
+    titleLarge = t(22, 28, FontWeight.Bold, -0.2),
+    titleMedium = t(20, 26, FontWeight.Bold, -0.1),
+    titleSmall = t(16, 22, FontWeight.Bold),
+    bodyLarge = t(16, 24, FontWeight.Normal),
+    bodyMedium = t(14, 20, FontWeight.Normal),
+    bodySmall = t(12, 17, FontWeight.Normal),
+    labelLarge = t(14, 20, FontWeight.SemiBold),
+    labelMedium = t(12, 16, FontWeight.SemiBold),
+    labelSmall = t(12, 16, FontWeight.Medium),
 )
 
 private val AppShapes = Shapes(
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
+
+/** Dégradés de la marque : nuit -> bleu électrique -> violet. */
+@Immutable
+data class BrandColors(
+    val hero: Brush,
+    val accent: Brush,
+    val glow1: Color,
+    val glow2: Color,
+    val isDark: Boolean,
+)
+
+val LocalBrand = staticCompositionLocalOf {
+    BrandColors(
+        hero = Brush.linearGradient(listOf(Color(0xFF1B2A4A), Color(0xFF2563EB))),
+        accent = Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF7C3AED))),
+        glow1 = Color(0xFF60A5FA), glow2 = Color(0xFFA78BFA), isDark = false,
+    )
+}
+
+private val LightBrand = BrandColors(
+    hero = Brush.linearGradient(listOf(Color(0xFF14213D), Color(0xFF1E40AF), Color(0xFF2563EB), Color(0xFF6D28D9))),
+    accent = Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF7C3AED))),
+    glow1 = Color(0xFF60A5FA),
+    glow2 = Color(0xFFC084FC),
+    isDark = false,
+)
+
+private val DarkBrand = BrandColors(
+    hero = Brush.linearGradient(listOf(Color(0xFF0B1226), Color(0xFF1E3A8A), Color(0xFF4C1D95))),
+    accent = Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF8B5CF6))),
+    glow1 = Color(0xFF3B82F6),
+    glow2 = Color(0xFF8B5CF6),
+    isDark = true,
 )
 
 @Composable
 fun MonEcoleTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        typography = AppTypography,
-        shapes = AppShapes,
-        content = content,
-    )
+    CompositionLocalProvider(LocalBrand provides if (darkTheme) DarkBrand else LightBrand) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColors else LightColors,
+            typography = AppTypography,
+            shapes = AppShapes,
+            content = content,
+        )
+    }
 }
 
 /** Pastille de couleur fixe par matière (même matière = même couleur, toujours). */

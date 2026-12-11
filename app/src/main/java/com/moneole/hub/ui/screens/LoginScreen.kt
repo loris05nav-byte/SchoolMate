@@ -7,6 +7,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
+import com.moneole.hub.ui.components.GradientSurface
+import com.moneole.hub.ui.components.SegmentedPill
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,9 +47,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,7 +67,6 @@ import com.moneole.hub.data.remote.EdConfig
 import com.moneole.hub.domain.SchoolSource
 import com.moneole.hub.ui.components.AppCard
 import com.moneole.hub.ui.components.PrimaryButton
-import com.moneole.hub.ui.components.StatusBadge
 import com.moneole.hub.ui.theme.LocalStatusColors
 import com.moneole.hub.viewmodel.LoginViewModel
 
@@ -76,49 +78,47 @@ fun LoginScreen(vm: LoginViewModel, onLoggedIn: () -> Unit) {
     val status = LocalStatusColors.current
 
     LaunchedEffect(state.loggedIn) { if (state.loggedIn) onLoggedIn() }
+    LightStatusBarIcons()
 
+    GradientSurface(Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp)) {
     Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).systemBarsPadding().imePadding(),
+        Modifier.fillMaxSize().systemBarsPadding().imePadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(24.dp))
             Box(
-                Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primary),
+                Modifier.size(72.dp).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.16f))
+                    .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(24.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.School, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(34.dp))
+                Icon(Icons.Outlined.School, null, tint = Color.White, modifier = Modifier.size(38.dp))
             }
-            Text("Mon Ecole Hub", style = MaterialTheme.typography.headlineSmall)
+            Text("Mon Ecole Hub", style = MaterialTheme.typography.displaySmall, color = Color.White)
             Text(
-                "Connecte-toi avec ton propre compte pour retrouver tes notes, devoirs et emploi du temps.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                "Tes notes, devoirs et emploi du temps, au même endroit. Connecte-toi avec ton propre compte.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White.copy(alpha = 0.85f),
             )
+            Spacer(Modifier.height(4.dp))
 
-            if (state.pronoteEnabled) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    val sources = listOf(SchoolSource.ECOLEDIRECTE to "EcoleDirecte", SchoolSource.PRONOTE to "Pronote")
-                    sources.forEachIndexed { i, (src, label) ->
-                        SegmentedButton(
-                            selected = state.source == src,
-                            onClick = { vm.setSource(src) },
-                            shape = SegmentedButtonDefaults.itemShape(i, sources.size),
-                        ) { Text(label) }
-                    }
-                }
-            }
-
-            AppCard {
+            AppCard(contentPadding = PaddingValues(20.dp)) {
                 AnimatedContent(
                     targetState = state.source,
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
                     label = "loginForm",
                 ) { source ->
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (state.pronoteEnabled) {
+                            SegmentedPill(
+                                listOf(SchoolSource.ECOLEDIRECTE to "EcoleDirecte", SchoolSource.PRONOTE to "Pronote"),
+                                state.source,
+                                vm::setSource,
+                            )
+                        }
                         when (source) {
                             SchoolSource.ECOLEDIRECTE -> {
                                 OutlinedTextField(
@@ -129,7 +129,7 @@ fun LoginScreen(vm: LoginViewModel, onLoggedIn: () -> Unit) {
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(16.dp),
                                 )
                                 PasswordField(
                                     value = state.password,
@@ -158,7 +158,7 @@ fun LoginScreen(vm: LoginViewModel, onLoggedIn: () -> Unit) {
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(16.dp),
                                 )
                                 OutlinedTextField(
                                     value = state.pronoteUser,
@@ -168,7 +168,7 @@ fun LoginScreen(vm: LoginViewModel, onLoggedIn: () -> Unit) {
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(16.dp),
                                 )
                                 PasswordField(
                                     value = state.pronotePassword,
@@ -182,7 +182,7 @@ fun LoginScreen(vm: LoginViewModel, onLoggedIn: () -> Unit) {
                                     onClick = vm::testPronote,
                                     enabled = !state.loading,
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(16.dp),
                                 ) { Text("Tester la connexion") }
                                 Text(
                                     "Module Pronote : connexion directe (sans ENT). Les données Pronote ne sont pas encore affichées.",
@@ -195,9 +195,9 @@ fun LoginScreen(vm: LoginViewModel, onLoggedIn: () -> Unit) {
                 }
             }
 
-            if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            state.error?.let { StatusBadge(it, status.error, Modifier.fillMaxWidth()) }
-            state.info?.let { StatusBadge(it, status.success, Modifier.fillMaxWidth()) }
+            if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color.White, trackColor = Color.White.copy(alpha = 0.2f))
+            state.error?.let { MessageBox(it, status.error) }
+            state.info?.let { MessageBox(it, status.success) }
 
             PrimaryButton(
                 text = if (state.loading) "Connexion…" else "Se connecter",
@@ -210,16 +210,18 @@ fun LoginScreen(vm: LoginViewModel, onLoggedIn: () -> Unit) {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(EdConfig.FORGOT_PASSWORD_URL)))
                     },
                     modifier = Modifier.align(Alignment.CenterHorizontally),
-                ) { Text("Mot de passe oublié ?") }
+                ) { Text("Mot de passe oublié ?", color = Color.White) }
             }
             Text(
                 "Tes identifiants ne sont envoyés qu'au serveur officiel EcoleDirecte ou Pronote. Aucune publicité, aucun suivi.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Color.White.copy(alpha = 0.7f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+
     }
 
     state.doubleAuth?.let { da ->
@@ -236,7 +238,7 @@ fun LoginScreen(vm: LoginViewModel, onLoggedIn: () -> Unit) {
                         OutlinedButton(
                             onClick = { vm.answerDoubleAuth(c) },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(16.dp),
                         ) { Text(c.label) }
                     }
                 }
@@ -244,6 +246,19 @@ fun LoginScreen(vm: LoginViewModel, onLoggedIn: () -> Unit) {
             confirmButton = {},
             dismissButton = { TextButton(onClick = vm::dismissDoubleAuth) { Text("Annuler") } },
         )
+    }
+}
+
+@Composable
+private fun MessageBox(text: String, color: Color) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(color))
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = color)
     }
 }
 
@@ -274,6 +289,6 @@ private fun PasswordField(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
     )
 }

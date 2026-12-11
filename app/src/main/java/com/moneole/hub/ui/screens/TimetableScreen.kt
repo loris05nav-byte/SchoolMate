@@ -1,6 +1,23 @@
 package com.moneole.hub.ui.screens
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import com.moneole.hub.ui.components.GradientSurface
+import com.moneole.hub.ui.components.SegmentedPill
+import com.moneole.hub.utils.FR
+import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -9,12 +26,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,38 +67,35 @@ fun TimetableScreen(vm: TimetableViewModel, snackbar: SnackbarHostState) {
         noResultText = if (s.mode == TimetableMode.DAY) "Pas de cours ce jour-là." else "Aucun cours pour ces filtres.",
         header = {
             item(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
-            item(key = "mode") {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    TimetableMode.entries.forEachIndexed { i, m ->
-                        SegmentedButton(
-                            selected = s.mode == m,
-                            onClick = { vm.setMode(m) },
-                            shape = SegmentedButtonDefaults.itemShape(i, TimetableMode.entries.size),
-                        ) { Text(m.label) }
-                    }
-                }
-            }
+            item(key = "mode") { SegmentedPill(TimetableMode.entries.map { it to it.label }, s.mode, vm::setMode) }
             item(key = "nav") {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    IconButton(onClick = vm::previous) {
-                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                            if (s.mode == TimetableMode.DAY) "Jour précédent" else "Semaine précédente")
-                    }
-                    Text(
-                        if (s.mode == TimetableMode.DAY) s.date.longFr()
-                        else "Du ${s.date.startOfWeek().dayMonth()} au ${s.date.endOfWeek().dayMonth()}",
-                        style = MaterialTheme.typography.titleSmall,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = vm::next) {
-                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                            if (s.mode == TimetableMode.DAY) "Jour suivant" else "Semaine suivante")
+                GradientSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            NavCircle(Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                                if (s.mode == TimetableMode.DAY) "Jour précédent" else "Semaine précédente", vm::previous)
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    if (s.mode == TimetableMode.DAY) relativeOrLong(s.date, today)
+                                    else "Du ${s.date.startOfWeek().dayMonth()} au ${s.date.endOfWeek().dayMonth()}",
+                                    style = MaterialTheme.typography.titleSmall, color = Color.White, textAlign = TextAlign.Center,
+                                )
+                                if (s.date != today) {
+                                    Text(
+                                        "Revenir à aujourd'hui",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = vm::today)
+                                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                            NavCircle(Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                if (s.mode == TimetableMode.DAY) "Jour suivant" else "Semaine suivante", vm::next)
+                        }
+                        WeekStrip(s.date, today) { d -> vm.goToDate(d) }
                     }
                 }
-            }
-            if (s.date != today) item(key = "today") {
-                OutlinedButton(onClick = vm::today, modifier = Modifier.fillMaxWidth()) { Text("Aujourd'hui") }
             }
             item(key = "search") { SearchField(s.query, vm::setQuery, "Matière, professeur, salle…") }
             if (s.subjects.size > 1) item(key = "subjects") {
@@ -104,6 +113,53 @@ fun TimetableScreen(vm: TimetableViewModel, snackbar: SnackbarHostState) {
                 SectionHeader(if (day == today) "Aujourd'hui · ${day.longFr()}" else day.longFr())
             }
             items(lessons, key = { "l_${day}_${it.id}_${it.start}" }) { l -> LessonRow(l) }
+        }
+    }
+}
+
+private fun relativeOrLong(d: LocalDate, today: LocalDate) = when (d) {
+    today -> "Aujourd'hui · " + d.longFr()
+    today.plusDays(1) -> "Demain · " + d.longFr()
+    else -> d.longFr()
+}
+
+@Composable
+private fun NavCircle(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, description, tint = Color.White) }
+}
+
+/** Bandeau des 7 jours de la semaine : le jour choisi est en blanc plein. */
+@Composable
+private fun WeekStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Unit) {
+    val start = selected.startOfWeek()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        (0..6).forEach { i ->
+            val d = start.plusDays(i.toLong())
+            val isSel = d == selected
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                    .background(if (isSel) Color.White else Color.White.copy(alpha = 0.10f))
+                    .clickable { onSelect(d) }.padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    d.format(DateTimeFormatter.ofPattern("EEE", FR)).take(3).replaceFirstChar { it.titlecase(FR) },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isSel) MaterialTheme.colorScheme.secondary else Color.White.copy(alpha = 0.8f),
+                )
+                Text(
+                    d.dayOfMonth.toString(),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (isSel) MaterialTheme.colorScheme.secondary else Color.White,
+                )
+                Box(
+                    Modifier.padding(top = 2.dp).size(4.dp).clip(CircleShape)
+                        .background(if (d == today) (if (isSel) MaterialTheme.colorScheme.secondary else Color.White) else Color.Transparent),
+                )
+            }
         }
     }
 }

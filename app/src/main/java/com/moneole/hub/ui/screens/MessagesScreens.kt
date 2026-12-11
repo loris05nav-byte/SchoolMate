@@ -43,6 +43,8 @@ import com.moneole.hub.ui.components.SearchField
 import com.moneole.hub.ui.components.StatusBadge
 import com.moneole.hub.ui.components.SyncLine
 import com.moneole.hub.ui.theme.LocalStatusColors
+import com.moneole.hub.ui.theme.subjectColor
+import com.moneole.hub.utils.initialOf
 import com.moneole.hub.utils.dayMonth
 import com.moneole.hub.utils.hourMinute
 import com.moneole.hub.utils.shortFr
@@ -85,10 +87,21 @@ fun MessagesScreen(vm: MessagesViewModel, snackbar: SnackbarHostState, onOpen: (
 private fun MessageRow(m: MessageSummary, onClick: () -> Unit) {
     AppCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.Top) {
-            Box(Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(
-                if (m.read) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.secondary,
-            ))
-            Spacer(Modifier.width(10.dp))
+            Box {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(subjectColor(m.from).copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(initialOf(m.from.split(' ').lastOrNull { it.length > 1 } ?: m.from),
+                        style = MaterialTheme.typography.titleSmall, color = subjectColor(m.from))
+                }
+                if (!m.read) Box(
+                    Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface).padding(2.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondary),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
