@@ -113,10 +113,23 @@ class EdAuthRepository(
     private fun storedFa(): JsonArray? =
         store.doubleAuthFa?.let { runCatching { AppJson.parseToJsonElement(it) as? JsonArray }.getOrNull() }
 
+    /**
+     * Login avec jeton GTK. Si EcoleDirecte répond « token invalide » (520/525), c'est en général
+     * que le jeton GTK n'a pas été accepté : on en redemande un et on retente une fois.
+     */
     private suspend fun doLogin(p: Pending, fa: JsonArray?): Pair<JsonObject, Response<ResponseBody>> {
+        val first = loginOnce(p, fa)
+        val code = first.first.int("code")
+        if (code != 520 && code != 525) return first
+        AppLog.network("Login EcoleDirecte refusé (code $code), nouvel essai avec un nouveau jeton GTK")
+        return loginOnce(p, fa)
+    }
+
+    private suspend fun loginOnce(p: Pending, fa: JsonArray?): Pair<JsonObject, Response<ResponseBody>> {
         cookies.clear()
-        runCatching { api.gtk().body()?.close() }.onFailure { if (it is IOException) throw it }
-        val gtk = cookies.value("GTK")
+        tokens.clear()
+        val gtk = fetchGtk()
+        AppLog.debug("Jeton GTK ${if (gtk.isNullOrBlank()) "absent" else "reçu"}")
         val payload = buildJsonObject {
             put("identifiant", encodeUriComponent(p.identifiant))
             put("motdepasse", encodeUriComponent(p.motDePasse))
@@ -125,7 +138,19 @@ class EdAuthRepository(
             if (fa != null && fa.isNotEmpty()) put("fa", fa)
         }
         val resp = api.login(gtk, p.twoFaToken, edBody(payload))
+        resp.headers()["2FA-Token"]?.takeIf { it.isNotBlank() }?.let { p.twoFaToken = it }
         return parse(resp) to resp
+    }
+
+    /** GET login.awp?gtk=1 : le jeton est renvoyé dans le cookie GTK (lu dans le cookie jar ou l'en-tête Set-Cookie). */
+    private suspend fun fetchGtk(): String? {
+        val resp = api.gtk()
+        val fromHeader = resp.headers().values("Set-Cookie")
+            .map { it.substringBefore(';').trim() }
+            .firstOrNull { it.substringBefore('=').trim().equals("GTK", ignoreCase = true) }
+            ?.substringAfter('=')
+        resp.body()?.close()
+        return cookies.value("GTK")?.takeIf { it.isNotBlank() } ?: fromHeader?.takeIf { it.isNotBlank() }
     }
 
     private suspend fun handleLoginResponse(
@@ -155,7 +180,9 @@ class EdAuthRepository(
             505 -> LoginOutcome.Failure("Identifiant ou mot de passe invalide.")
             516 -> LoginOutcome.Failure("Compte non activé : connecte-toi une première fois sur le site EcoleDirecte.")
             null -> LoginOutcome.Failure("Réponse inattendue d'EcoleDirecte (HTTP ${resp.code()}).")
-            else -> LoginOutcome.Failure(json.text("message").ifBlank { "Connexion refusée par EcoleDirecte (code $code)." })
+            else -> LoginOutcome.Failure(
+                json.text("message").ifBlank { "Connexion refusée par EcoleDirecte" }.trimEnd(' ', '!', '.') + " (code $code).",
+            )
         }
     }
 

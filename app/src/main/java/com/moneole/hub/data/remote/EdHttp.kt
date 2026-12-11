@@ -44,7 +44,7 @@ class MemoryCookieJar : CookieJar {
         return cookies.values.filter { it.matches(url) }
     }
 
-    fun value(name: String): String? = cookies.values.firstOrNull { it.name == name }?.value
+    fun value(name: String): String? = cookies.values.firstOrNull { it.name.equals(name, ignoreCase = true) }?.value
 
     fun clear() = cookies.clear()
 }
