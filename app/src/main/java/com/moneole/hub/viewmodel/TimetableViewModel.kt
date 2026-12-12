@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import java.time.LocalDate
 
@@ -41,7 +43,7 @@ class TimetableViewModel(private val repo: EdRepository) : ViewModel() {
 
     private fun loaderFor(start: LocalDate): Loader<List<Lesson>> = loaders.getOrPut(start) {
         Loader(this, "Aucun cours cette semaine.", { l: List<Lesson> -> l.isEmpty() },
-            { repo.cachedTimetable(start, start.endOfWeek()) }, { repo.timetable(start, start.endOfWeek()) })
+            { repo.cachedTimetable(start, start.endOfWeek()) }, { f -> repo.timetable(start, start.endOfWeek(), f) })
             .also { it.load() }
     }
 
@@ -63,11 +65,11 @@ class TimetableViewModel(private val repo: EdRepository) : ViewModel() {
             TimetableMode.WEEK -> filtered.groupBy { it.date }.toSortedMap().map { it.key to it.value }
         }
         TimetableUiState(load, refreshing, d, m, q, sub, subjects, days)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, TimetableUiState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, TimetableUiState())
 
     val message: kotlinx.coroutines.flow.Flow<String?> = current.flatMapLatestState { it.message }
 
-    fun refresh() = current.value.load(showCacheFirst = false)
+    fun refresh() = current.value.load(force = true, showCacheFirst = false)
     fun consumeMessage() = current.value.consumeMessage()
     fun setMode(m: TimetableMode) { mode.value = m }
     fun setQuery(q: String) { query.value = q }

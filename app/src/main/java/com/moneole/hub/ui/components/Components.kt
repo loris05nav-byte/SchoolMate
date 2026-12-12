@@ -26,7 +26,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridItemScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -46,12 +50,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -69,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import com.moneole.hub.ui.adaptive.LocalWindowInfo
 import com.moneole.hub.ui.theme.LocalBrand
 import com.moneole.hub.ui.theme.LocalStatusColors
 import com.moneole.hub.ui.theme.subjectColor
@@ -135,17 +145,18 @@ fun GradientSurface(
         modifier
             .clip(shape)
             .background(brush)
-            .drawBehind {
-                drawCircle(
-                    Brush.radialGradient(listOf(brand.glow2.copy(alpha = 0.55f), Color.Transparent),
-                        center = Offset(size.width * 0.95f, size.height * 0.05f), radius = size.width * 0.55f),
-                    radius = size.width * 0.55f, center = Offset(size.width * 0.95f, size.height * 0.05f),
-                )
-                drawCircle(
-                    Brush.radialGradient(listOf(brand.glow1.copy(alpha = 0.40f), Color.Transparent),
-                        center = Offset(0f, size.height), radius = size.width * 0.5f),
-                    radius = size.width * 0.5f, center = Offset(0f, size.height),
-                )
+            .drawWithCache {
+                // Halos calculés une seule fois par taille (pas à chaque image).
+                val c1 = Offset(size.width * 0.95f, size.height * 0.05f)
+                val r1 = size.width * 0.55f
+                val halo1 = Brush.radialGradient(listOf(brand.glow2.copy(alpha = 0.55f), Color.Transparent), center = c1, radius = r1)
+                val c2 = Offset(0f, size.height)
+                val r2 = size.width * 0.5f
+                val halo2 = Brush.radialGradient(listOf(brand.glow1.copy(alpha = 0.40f), Color.Transparent), center = c2, radius = r2)
+                onDrawBehind {
+                    drawCircle(halo1, radius = r1, center = c1)
+                    drawCircle(halo2, radius = r2, center = c2)
+                }
             },
         content = content,
     )
@@ -287,35 +298,44 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
     EmptyState(Icons.Outlined.ErrorOutline, "Chargement impossible", message, "Réessayer", onRetry)
 }
 
-/** Effet shimmer pour les chargements (pas de spinner bloquant). */
+/** Position animée du reflet shimmer, lue uniquement pendant le dessin (aucune recomposition par image). */
 @Composable
-fun shimmerBrush(): Brush {
-    val base = MaterialTheme.colorScheme.surfaceVariant
-    val highlight = MaterialTheme.colorScheme.surface
+fun rememberShimmerProgress(): State<Float> {
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val x = transition.animateFloat(
+    return transition.animateFloat(
         initialValue = -400f, targetValue = 1200f,
         animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
         label = "shimmerX",
     )
-    return Brush.linearGradient(listOf(base, highlight, base), start = Offset(x.value, 0f), end = Offset(x.value + 400f, 200f))
+}
+
+/** Effet shimmer pour les chargements (pas de spinner bloquant). */
+@Composable
+fun Modifier.shimmer(progress: State<Float> = rememberShimmerProgress()): Modifier {
+    val base = MaterialTheme.colorScheme.surfaceVariant
+    val highlight = MaterialTheme.colorScheme.surface
+    return this.drawBehind {
+        val x = progress.value
+        drawRect(Brush.linearGradient(listOf(base, highlight, base), start = Offset(x, 0f), end = Offset(x + 400f, 200f)))
+    }
 }
 
 @Composable
-fun ShimmerBlock(modifier: Modifier = Modifier, height: Dp = 16.dp) {
-    Box(modifier.height(height).clip(RoundedCornerShape(8.dp)).background(shimmerBrush()))
+fun ShimmerBlock(modifier: Modifier = Modifier, height: Dp = 16.dp, progress: State<Float> = rememberShimmerProgress()) {
+    Box(modifier.height(height).clip(RoundedCornerShape(8.dp)).shimmer(progress))
 }
 
 @Composable
 fun ShimmerCard() {
+    val progress = rememberShimmerProgress()
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(shimmerBrush()))
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).shimmer(progress))
             Spacer(Modifier.width(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShimmerBlock(Modifier.fillMaxWidth(0.4f), 12.dp)
-                ShimmerBlock(Modifier.fillMaxWidth(0.85f), 14.dp)
-                ShimmerBlock(Modifier.fillMaxWidth(0.6f), 10.dp)
+                ShimmerBlock(Modifier.fillMaxWidth(0.4f), 12.dp, progress)
+                ShimmerBlock(Modifier.fillMaxWidth(0.85f), 14.dp, progress)
+                ShimmerBlock(Modifier.fillMaxWidth(0.6f), 10.dp, progress)
             }
         }
     }
@@ -349,11 +369,14 @@ fun syncText(syncedAt: Long?, refreshing: Boolean) = when {
 /** Icône Actualiser qui tourne pendant la synchronisation. */
 @Composable
 fun RefreshIcon(refreshing: Boolean, tint: Color, modifier: Modifier = Modifier) {
-    val angle = if (refreshing) {
+    if (refreshing) {
         val t = rememberInfiniteTransition(label = "refresh")
-        t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "angle").value
-    } else 0f
-    Icon(Icons.Outlined.Refresh, "Actualiser", tint = tint, modifier = modifier.rotate(angle))
+        val angle = t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "angle")
+        // Rotation appliquée au niveau du calque : pas de recomposition à chaque image.
+        Icon(Icons.Outlined.Refresh, "Actualiser", tint = tint, modifier = modifier.graphicsLayer { rotationZ = angle.value })
+    } else {
+        Icon(Icons.Outlined.Refresh, "Actualiser", tint = tint, modifier = modifier)
+    }
 }
 
 @Composable
@@ -379,6 +402,14 @@ fun SyncLine(syncedAt: Long?, refreshing: Boolean, onRefresh: () -> Unit) {
 
 @Composable
 fun SearchField(query: String, onQueryChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+    // Texte tenu localement : la frappe s'affiche immédiatement, le filtrage suit en arrière-plan.
+    var text by rememberSaveable { mutableStateOf(query) }
+    val update: (String) -> Unit = { text = it; onQueryChange(it) }
+    SearchFieldContent(text, update, placeholder, modifier)
+}
+
+@Composable
+private fun SearchFieldContent(query: String, onQueryChange: (String) -> Unit, placeholder: String, modifier: Modifier) {
     Row(
         modifier.fillMaxWidth().softCard(RoundedCornerShape(50), elevation = 6.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -513,9 +544,21 @@ fun Avatar(name: String?, photoUrl: String?, size: Dp = 48.dp, ring: Brush? = nu
     }
 }
 
+/** Élément sur toute la largeur de la grille (en-têtes, filtres, états vides…). */
+fun LazyStaggeredGridScope.fullItem(
+    key: Any? = null,
+    contentType: Any? = null,
+    content: @Composable LazyStaggeredGridItemScope.() -> Unit,
+) = item(key = key, contentType = contentType, span = StaggeredGridItemSpan.FullLine, content = content)
+
+fun LazyStaggeredGridScope.shimmerGridItems(count: Int = 6) {
+    items(count, contentType = { "shimmer" }) { ShimmerCard() }
+}
+
 /**
  * Liste avec pull-to-refresh qui relance réellement l'appel API, et gestion des états
  * Loading (shimmer) / Empty / Error. [header] reste affiché dans tous les états (recherche, filtres).
+ * S'adapte à l'écran : 1 colonne sur téléphone, 2 ou 3 colonnes de cartes sur tablette.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -525,33 +568,39 @@ fun <T> RefreshableList(
     onRefresh: () -> Unit,
     emptyIcon: ImageVector,
     modifier: Modifier = Modifier,
-    header: (LazyListScope.() -> Unit)? = null,
+    header: (LazyStaggeredGridScope.() -> Unit)? = null,
     noResult: Boolean = false,
     noResultText: String = "Aucun résultat pour ces filtres.",
-    content: LazyListScope.(T) -> Unit,
+    singleColumn: Boolean = false,
+    content: LazyStaggeredGridScope.(T) -> Unit,
 ) {
+    val window = LocalWindowInfo.current
+    val columns = if (singleColumn) 1 else window.listColumns
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = onRefresh,
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxHeight().widthIn(max = 720.dp).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(columns),
+            modifier = Modifier.fillMaxHeight().widthIn(max = window.maxContentWidth(columns)).fillMaxWidth(),
+            contentPadding = PaddingValues(
+                start = window.horizontalPadding, end = window.horizontalPadding, top = 4.dp, bottom = 28.dp,
+            ),
+            verticalItemSpacing = 12.dp,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (state.isOffline) item(key = "offline") { OfflineBanner(state.syncedAt) }
+            if (state.isOffline) fullItem(key = "offline") { OfflineBanner(state.syncedAt) }
             header?.invoke(this)
             when (state) {
-                LoadState.Loading -> shimmerItems()
-                is LoadState.Error -> item { ErrorState(state.message, onRefresh) }
-                is LoadState.Empty -> item {
+                LoadState.Loading -> shimmerGridItems(if (columns > 1) 6 else 5)
+                is LoadState.Error -> fullItem(key = "error") { ErrorState(state.message, onRefresh) }
+                is LoadState.Empty -> fullItem(key = "empty") {
                     EmptyState(emptyIcon, state.message, "Tire vers le bas pour actualiser.", "Réessayer", onRefresh)
                 }
                 is LoadState.Success -> {
-                    if (noResult) item { EmptyState(Icons.Outlined.Search, noResultText, null, null, null) }
+                    if (noResult) fullItem(key = "noresult") { EmptyState(Icons.Outlined.Search, noResultText, null, null, null) }
                     else content(state.data)
                 }
             }

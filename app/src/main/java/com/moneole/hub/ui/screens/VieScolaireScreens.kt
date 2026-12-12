@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.EventBusy
@@ -32,6 +32,7 @@ import com.moneole.hub.domain.SanctionItem
 import com.moneole.hub.ui.components.AppCard
 import com.moneole.hub.ui.components.FilterChipsRow
 import com.moneole.hub.ui.components.RefreshableList
+import com.moneole.hub.ui.components.fullItem
 import com.moneole.hub.ui.components.SearchField
 import com.moneole.hub.ui.components.StatusBadge
 import com.moneole.hub.ui.components.SyncLine
@@ -57,19 +58,19 @@ fun AbsencesScreen(vm: AbsencesViewModel, snackbar: SnackbarHostState) {
         emptyIcon = Icons.Outlined.EventBusy,
         noResult = s.items.isEmpty(),
         header = {
-            item(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
-            item(key = "counters") {
+            fullItem(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
+            fullItem(key = "counters") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Counter("Absences", s.totalAbsences, status.accent, Modifier.weight(1f))
                     Counter("Retards", s.totalDelays, status.warning, Modifier.weight(1f))
                     Counter("Non justifiées", s.unjustified, status.error, Modifier.weight(1f))
                 }
             }
-            item(key = "search") { SearchField(s.query, vm::setQuery, "Rechercher un motif, une date…") }
-            item(key = "filters") { FilterChipsRow(AbsenceFilter.entries.map { it to it.label }, s.filter, vm::setFilter) }
+            fullItem(key = "search") { SearchField(s.query, vm::setQuery, "Rechercher un motif, une date…") }
+            fullItem(key = "filters") { FilterChipsRow(AbsenceFilter.entries.map { it to it.label }, s.filter, vm::setFilter) }
         },
     ) { _ ->
-        items(s.items, key = { "a_${it.id}_${it.displayDate}" }) { a -> AbsenceCard(a) }
+        items(s.items, key = { "a_${it.id}_${it.displayDate}" }, contentType = { "VieScolaireScreens_items" }) { a -> AbsenceCard(a) }
     }
 }
 
@@ -131,12 +132,12 @@ fun VieScolaireScreen(vm: VieScolaireViewModel, snackbar: SnackbarHostState) {
         emptyIcon = Icons.Outlined.Gavel,
         noResult = s.items.isEmpty(),
         header = {
-            item(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
-            item(key = "search") { SearchField(s.query, vm::setQuery, "Rechercher un motif…") }
-            item(key = "filters") { FilterChipsRow(SanctionFilter.entries.map { it to it.label }, s.filter, vm::setFilter) }
+            fullItem(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
+            fullItem(key = "search") { SearchField(s.query, vm::setQuery, "Rechercher un motif…") }
+            fullItem(key = "filters") { FilterChipsRow(SanctionFilter.entries.map { it to it.label }, s.filter, vm::setFilter) }
         },
     ) { _ ->
-        items(s.items, key = { "s_${it.id}_${it.displayDate}_${it.type}" }) { item -> SanctionCard(item) }
+        items(s.items, key = { "s_${it.id}_${it.displayDate}_${it.type}" }, contentType = { "VieScolaireScreens_items" }) { item -> SanctionCard(item) }
     }
 }
 

@@ -13,6 +13,7 @@ import com.moneole.hub.domain.AppError
 import com.moneole.hub.domain.Synced
 import com.moneole.hub.domain.userMessage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,7 +51,7 @@ class Loader<T>(
     private val emptyMessage: String,
     private val isEmpty: (T) -> Boolean,
     private val cached: suspend () -> Synced<T>?,
-    private val remote: suspend () -> Synced<T>,
+    private val remote: suspend (force: Boolean) -> Synced<T>,
 ) {
     private val _state = MutableStateFlow<LoadState<T>>(LoadState.Loading)
     val state: StateFlow<LoadState<T>> = _state.asStateFlow()
@@ -64,14 +65,22 @@ class Loader<T>(
 
     fun consumeMessage() { _message.value = null }
 
-    fun load(showCacheFirst: Boolean = true) {
-        owner.viewModelScope.launch {
+    private var job: Job? = null
+
+    /**
+     * [force] = true : appel réseau obligatoire (pull-to-refresh, bouton Actualiser).
+     * Sinon la donnée synchronisée il y a moins de 90 s est réutilisée sans requête.
+     */
+    fun load(force: Boolean = false, showCacheFirst: Boolean = true) {
+        if (!force && job?.isActive == true) return
+        job?.cancel()
+        job = owner.viewModelScope.launch {
             _refreshing.value = true
             if (showCacheFirst && _state.value is LoadState.Loading) {
                 runCatching { cached() }.getOrNull()?.let { _state.value = toState(it) }
             }
             try {
-                _state.value = toState(remote())
+                _state.value = toState(remote(force))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

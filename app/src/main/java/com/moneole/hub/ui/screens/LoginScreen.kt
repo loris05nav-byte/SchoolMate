@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -82,7 +83,7 @@ fun LoginScreen(vm: LoginViewModel, onLoggedIn: () -> Unit) {
 
     GradientSurface(Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp)) {
     Box(
-        Modifier.fillMaxSize().systemBarsPadding().imePadding(),
+        Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding().imePadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(

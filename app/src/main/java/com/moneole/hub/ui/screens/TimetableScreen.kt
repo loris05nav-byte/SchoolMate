@@ -19,7 +19,7 @@ import com.moneole.hub.ui.components.SegmentedPill
 import com.moneole.hub.utils.FR
 import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moneole.hub.ui.components.FilterChipsRow
 import com.moneole.hub.ui.components.RefreshableList
+import com.moneole.hub.ui.components.fullItem
 import com.moneole.hub.ui.components.SearchField
 import com.moneole.hub.ui.components.SectionHeader
 import com.moneole.hub.ui.components.SyncLine
@@ -63,12 +64,13 @@ fun TimetableScreen(vm: TimetableViewModel, snackbar: SnackbarHostState) {
         refreshing = s.refreshing,
         onRefresh = vm::refresh,
         emptyIcon = Icons.Outlined.CalendarMonth,
+        singleColumn = true,
         noResult = s.days.all { it.second.isEmpty() },
         noResultText = if (s.mode == TimetableMode.DAY) "Pas de cours ce jour-là." else "Aucun cours pour ces filtres.",
         header = {
-            item(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
-            item(key = "mode") { SegmentedPill(TimetableMode.entries.map { it to it.label }, s.mode, vm::setMode) }
-            item(key = "nav") {
+            fullItem(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
+            fullItem(key = "mode") { SegmentedPill(TimetableMode.entries.map { it to it.label }, s.mode, vm::setMode) }
+            fullItem(key = "nav") {
                 GradientSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -97,8 +99,8 @@ fun TimetableScreen(vm: TimetableViewModel, snackbar: SnackbarHostState) {
                     }
                 }
             }
-            item(key = "search") { SearchField(s.query, vm::setQuery, "Matière, professeur, salle…") }
-            if (s.subjects.size > 1) item(key = "subjects") {
+            fullItem(key = "search") { SearchField(s.query, vm::setQuery, "Matière, professeur, salle…") }
+            if (s.subjects.size > 1) fullItem(key = "subjects") {
                 FilterChipsRow(
                     listOf<Pair<String?, String>>(null to "Toutes") + s.subjects,
                     s.subjectCode,
@@ -109,10 +111,10 @@ fun TimetableScreen(vm: TimetableViewModel, snackbar: SnackbarHostState) {
         },
     ) { _ ->
         s.days.forEach { (day, lessons) ->
-            if (s.mode == TimetableMode.WEEK) item(key = "d_$day") {
+            if (s.mode == TimetableMode.WEEK) fullItem(key = "d_$day") {
                 SectionHeader(if (day == today) "Aujourd'hui · ${day.longFr()}" else day.longFr())
             }
-            items(lessons, key = { "l_${day}_${it.id}_${it.start}" }) { l -> LessonRow(l) }
+            items(lessons, key = { "l_${day}_${it.id}_${it.start}" }, contentType = { "TimetableScreen_lessons" }) { l -> LessonRow(l) }
         }
     }
 }

@@ -10,6 +10,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import com.moneole.hub.ui.adaptive.LocalWindowInfo
+import com.moneole.hub.ui.adaptive.rememberWindowInfo
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -155,8 +170,22 @@ fun AppRoot() {
     }
 
     val start = remember { if (container.store.profile != null) Routes.HOME else Routes.LOGIN }
+    val window = rememberWindowInfo()
+    val selectedTab = tabs.firstOrNull { route == it.route || (it.route == Routes.MORE && route in moreChildren) }?.route
+    val showRail = !isLogin && window.useRail
 
+    CompositionLocalProvider(LocalWindowInfo provides window) {
+    Row(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            // Encoches et barre de navigation latérale (téléphone couché, tablette).
+            .then(
+                if (isLogin) Modifier
+                else Modifier.windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal)),
+            ),
+    ) {
+    if (showRail) SideRail(selectedTab) { nav.navigateTab(it) }
     Scaffold(
+        modifier = Modifier.weight(1f),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
@@ -169,9 +198,10 @@ fun AppRoot() {
             }
         },
         bottomBar = {
-            if (!isLogin) {
+            if (!isLogin && !window.useRail) {
                 FloatingTabBar(
-                    selectedRoute = tabs.firstOrNull { route == it.route || (it.route == Routes.MORE && route in moreChildren) }?.route,
+                    selectedRoute = selectedTab,
+                    showLabel = !window.isSmallPhone,
                     onSelect = { nav.navigateTab(it) },
                 )
             }
@@ -180,7 +210,8 @@ fun AppRoot() {
         NavHost(
             navController = nav,
             startDestination = start,
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.padding(padding)
+                .then(if (showRail) Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)) else Modifier),
             enterTransition = { fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 10 } },
             exitTransition = { fadeOut(tween(180)) },
             popEnterTransition = { fadeIn(tween(220)) },
@@ -222,6 +253,8 @@ fun AppRoot() {
             }
         }
     }
+    }
+    }
 }
 
 @Composable
@@ -247,7 +280,7 @@ private fun LargeHeader(title: String, onBack: (() -> Unit)?) {
 
 /** Barre d'onglets flottante : l'onglet actif s'étire en pilule dégradée avec son libellé. */
 @Composable
-private fun FloatingTabBar(selectedRoute: String?, onSelect: (String) -> Unit) {
+private fun FloatingTabBar(selectedRoute: String?, showLabel: Boolean, onSelect: (String) -> Unit) {
     val brand = LocalBrand.current
     Box(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -269,14 +302,52 @@ private fun FloatingTabBar(selectedRoute: String?, onSelect: (String) -> Unit) {
                         .clip(RoundedCornerShape(50))
                         .then(if (selected) Modifier.background(brand.accent) else Modifier)
                         .clickable { onSelect(tab.route) }
-                        .padding(horizontal = if (selected) 16.dp else 12.dp, vertical = 12.dp),
+                        .padding(horizontal = if (selected && showLabel) 16.dp else 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(tab.icon, tab.label, tint = tint, modifier = Modifier.size(22.dp))
-                    if (selected) {
+                    if (selected && showLabel) {
                         Spacer(Modifier.width(8.dp))
                         Text(tab.short, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Rail latéral flottant (tablette, téléphone couché) : même style que la barre du bas. */
+@Composable
+private fun SideRail(selectedRoute: String?, onSelect: (String) -> Unit) {
+    val brand = LocalBrand.current
+    Box(
+        Modifier.fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.width(76.dp).softCard(RoundedCornerShape(30.dp), 18.dp).padding(6.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            tabs.forEach { tab ->
+                val selected = tab.route == selectedRoute
+                val tint by animateColorAsState(
+                    if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, label = "railTint",
+                )
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(tween(250))
+                        .clip(RoundedCornerShape(22.dp))
+                        .then(if (selected) Modifier.background(brand.accent) else Modifier)
+                        .clickable { onSelect(tab.route) }
+                        .padding(vertical = if (selected) 12.dp else 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(tab.icon, tab.label, tint = tint, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(tab.short, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
                 }
             }
         }

@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import com.moneole.hub.ui.components.SubjectIcon
@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
@@ -49,6 +49,7 @@ import com.moneole.hub.domain.Homework
 import com.moneole.hub.ui.components.AppCard
 import com.moneole.hub.ui.components.FilterChipsRow
 import com.moneole.hub.ui.components.RefreshableList
+import com.moneole.hub.ui.components.fullItem
 import com.moneole.hub.ui.components.SearchField
 import com.moneole.hub.ui.components.SectionHeader
 import com.moneole.hub.ui.components.StatusBadge
@@ -86,10 +87,10 @@ fun HomeworkScreen(vm: HomeworkViewModel, snackbar: SnackbarHostState) {
             HomeworkStatus.ALL -> "Aucun devoir pour ces filtres."
         },
         header = {
-            item(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
-            item(key = "search") { SearchField(s.query, vm::setQuery, "Rechercher un devoir…") }
-            item(key = "status") { FilterChipsRow(HomeworkStatus.entries.map { it to it.label }, s.status, vm::setStatus) }
-            if (s.subjects.size > 1) item(key = "subjects") {
+            fullItem(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
+            fullItem(key = "search") { SearchField(s.query, vm::setQuery, "Rechercher un devoir…") }
+            fullItem(key = "status") { FilterChipsRow(HomeworkStatus.entries.map { it to it.label }, s.status, vm::setStatus) }
+            if (s.subjects.size > 1) fullItem(key = "subjects") {
                 FilterChipsRow(
                     listOf<Pair<String?, String>>(null to "Toutes") + s.subjects,
                     s.subjectCode,
@@ -100,8 +101,8 @@ fun HomeworkScreen(vm: HomeworkViewModel, snackbar: SnackbarHostState) {
         },
     ) { _ ->
         s.sections.forEach { section ->
-            item(key = "h_${section.title}") { SectionHeader("${section.title} (${section.items.size})") }
-            items(section.items, key = { "${section.title}_${it.id}" }) { h ->
+            fullItem(key = "h_${section.title}") { SectionHeader("${section.title} (${section.items.size})") }
+            items(section.items, key = { "${section.title}_${it.id}" }, contentType = { "HomeworkScreen_items" }) { h ->
                 HomeworkCard(
                     h = h,
                     expanded = expanded == h.id,
@@ -185,7 +186,7 @@ private fun HomeworkCard(
 @Composable
 private fun DoneCheck(done: Boolean, syncing: Boolean, onToggle: () -> Unit) {
     val success = LocalStatusColors.current.success
-    val scale by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.5f), label = "check")
+    val scale = animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.5f), label = "check")
     Box(
         Modifier.size(34.dp).clip(CircleShape)
             .border(2.dp, if (done) success else MaterialTheme.colorScheme.outline, CircleShape)
@@ -195,7 +196,7 @@ private fun DoneCheck(done: Boolean, syncing: Boolean, onToggle: () -> Unit) {
         if (syncing) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = success)
         } else {
-            Box(Modifier.size(34.dp).scale(scale).clip(CircleShape).background(success), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(34.dp).graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clip(CircleShape).background(success), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.Check, "Fait", tint = Color.White, modifier = Modifier.size(20.dp))
             }
         }

@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
@@ -66,13 +68,13 @@ class HomeworkViewModel(private val repo: EdRepository, private val appContext: 
             .filter { sub == null || it.subjectCode == sub }
             .filter { matchesQuery(q, it.subjectName, it.content, it.teacher) }
         HomeworkUiState(load, refreshing, q, st, sub, subjects, sections(filtered, st, today), pend, dl)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeworkUiState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, HomeworkUiState())
 
     init { loader.load() }
 
     fun refresh() {
         localDone.value = emptyMap()
-        loader.load()
+        loader.load(force = true)
     }
     fun consumeMessage() { loader.consumeMessage(); _snack.value = null }
     val message = loader.message

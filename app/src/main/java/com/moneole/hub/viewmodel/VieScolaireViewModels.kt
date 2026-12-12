@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 
 enum class AbsenceFilter(val label: String) { ALL("Tout"), ABSENCES("Absences"), DELAYS("Retards"), UNJUSTIFIED("Non justifiées") }
 
@@ -44,10 +46,10 @@ class AbsencesViewModel(repo: EdRepository) : ViewModel() {
             }
         }.filter { matchesQuery(q, it.label, it.reason, it.displayDate, it.comment) }
         AbsencesUiState(load, r, q, f, items, all.count { !it.isDelay }, all.count { it.isDelay }, all.count { !it.justified })
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, AbsencesUiState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, AbsencesUiState())
 
     init { loader.load() }
-    fun refresh() = loader.load()
+    fun refresh() = loader.load(force = true)
     fun consumeMessage() = loader.consumeMessage()
     fun setQuery(q: String) { query.value = q }
     fun setFilter(f: AbsenceFilter) { filter.value = f }
@@ -80,10 +82,10 @@ class VieScolaireViewModel(repo: EdRepository) : ViewModel() {
             }
         }.filter { matchesQuery(q, it.label, it.reason, it.by, it.type, it.comment) }
         VieScolaireUiState(load, r, q, f, items)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, VieScolaireUiState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, VieScolaireUiState())
 
     init { loader.load() }
-    fun refresh() = loader.load()
+    fun refresh() = loader.load(force = true)
     fun consumeMessage() = loader.consumeMessage()
     fun setQuery(q: String) { query.value = q }
     fun setFilter(f: SanctionFilter) { filter.value = f }

@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 
 enum class GradeSort(val label: String) { DATE("Par date"), VALUE("Par note") }
@@ -57,11 +59,11 @@ class GradesViewModel(repo: EdRepository) : ViewModel() {
                 }
             }
         GradesUiState(load, refreshing, f.copy(periodCode = period?.code), periods, period, subjects, grades)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, GradesUiState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, GradesUiState())
 
     init { loader.load() }
 
-    fun refresh() = loader.load()
+    fun refresh() = loader.load(force = true)
     fun consumeMessage() = loader.consumeMessage()
     fun setQuery(q: String) = filters.update { it.copy(query = q) }
     fun setPeriod(code: String) = filters.update { it.copy(periodCode = code, subjectCode = null) }

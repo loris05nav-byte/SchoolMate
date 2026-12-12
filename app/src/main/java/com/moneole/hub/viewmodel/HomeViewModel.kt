@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import java.time.LocalDate
 
 data class HomeUiState(
@@ -37,7 +39,7 @@ class HomeViewModel(private val repo: EdRepository, store: SecureStore) : ViewMo
     private val homework = Loader(this, "Aucun devoir à venir.", HomeworkData::isEmpty,
         repo::cachedHomework, repo::homework)
     private val lessons = Loader(this, "Aucun cours prévu.", { l: List<Lesson> -> l.isEmpty() },
-        { repo.cachedTimetable(today, today.plusDays(3)) }, { repo.timetable(today, today.plusDays(3)) })
+        { repo.cachedTimetable(today, today.plusDays(3)) }, { f -> repo.timetable(today, today.plusDays(3), f) })
     private val vie = Loader(this, "Rien à signaler.", { v: VieScolaireData -> v.absences.isEmpty() && v.sanctions.isEmpty() },
         repo::cachedVieScolaire, repo::vieScolaire)
 
@@ -50,14 +52,16 @@ class HomeViewModel(private val repo: EdRepository, store: SecureStore) : ViewMo
         lessons.state, vie.state, refreshing,
     ) { (p, g, h), l, v, r ->
         HomeUiState(p, g, h, l, v, r)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState(profile = store.profile))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState(profile = store.profile))
 
     val message = grades.message
 
-    init { refresh() }
+    init { load(force = false) }
 
-    fun refresh() {
-        grades.load(); homework.load(); lessons.load(); vie.load()
+    fun refresh() = load(force = true)
+
+    private fun load(force: Boolean) {
+        grades.load(force); homework.load(force); lessons.load(force); vie.load(force)
     }
 
     fun consumeMessage() = grades.consumeMessage()

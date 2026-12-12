@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.outlined.EventBusy
@@ -44,6 +42,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import com.moneole.hub.ui.adaptive.LocalWindowInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -57,7 +58,6 @@ import com.moneole.hub.ui.components.AppCard
 import com.moneole.hub.ui.components.Avatar
 import com.moneole.hub.ui.components.OfflineBanner
 import com.moneole.hub.ui.components.SectionHeader
-import com.moneole.hub.ui.components.ShimmerBlock
 import com.moneole.hub.ui.components.ShimmerCard
 import com.moneole.hub.ui.components.SyncLine
 import com.moneole.hub.ui.navigation.Routes
@@ -77,15 +77,67 @@ fun HomeScreen(vm: HomeViewModel, snackbar: SnackbarHostState, onNavigate: (Stri
     val msg by vm.message.collectAsStateWithLifecycle()
     LaunchedEffect(msg) { msg?.let { snackbar.showSnackbar(it); vm.consumeMessage() } }
 
-    val today = LocalDate.now()
-    val now = LocalDateTime.now()
-    val grades = (s.grades as? LoadState.Success)?.data
-    val period = grades?.currentPeriod()
-    val homework = (s.homework as? LoadState.Success)?.data?.items.orEmpty()
-    val todo = homework.filter { !it.done && !it.dueDate.isBefore(today) }
-    val lessons = (s.lessons as? LoadState.Success)?.data.orEmpty()
-    val nextLesson = lessons.firstOrNull { !it.isCancelled && it.end.isAfter(now) }
-    val unjustified = (s.vieScolaire as? LoadState.Success)?.data?.absences?.count { !it.justified }
+    val today = remember { LocalDate.now() }
+    // Calculs dérivés mémorisés : refaits seulement quand la donnée correspondante change.
+    val period = remember(s.grades) { (s.grades as? LoadState.Success)?.data?.currentPeriod() }
+    val homework = remember(s.homework) { (s.homework as? LoadState.Success)?.data?.items.orEmpty() }
+    val todo = remember(homework) { homework.filter { !it.done && !it.dueDate.isBefore(today) } }
+    val forToday = remember(homework) { homework.filter { it.dueDate == today && !it.done } }
+    val nextHomework = remember(todo) { todo.filter { it.dueDate.isAfter(today) }.take(3) }
+    val lessons = remember(s.lessons) { (s.lessons as? LoadState.Success)?.data.orEmpty() }
+    val nextLesson = remember(lessons) { val now = LocalDateTime.now(); lessons.firstOrNull { !it.isCancelled && it.end.isAfter(now) } }
+    val tomorrow = remember(lessons) { lessons.filter { it.date == today.plusDays(1) } }
+    val lastGrades = remember(s.grades) {
+        (s.grades as? LoadState.Success)?.data?.grades.orEmpty()
+            .sortedWith(compareByDescending<com.moneole.hub.domain.Grade> { it.enteredOn ?: it.date }.thenByDescending { it.date })
+            .take(5)
+    }
+    val unjustified = remember(s.vieScolaire) { (s.vieScolaire as? LoadState.Success)?.data?.absences?.count { !it.justified } }
+
+    val window = LocalWindowInfo.current
+    val wide = window.listColumns >= 2
+    val hPad = window.horizontalPadding
+
+    val todayBlock: @Composable () -> Unit = {
+        Block {
+            SectionHeader("Aujourd'hui", onSeeAll = { onNavigate(Routes.TIMETABLE) })
+            SectionBody(s.lessons, vm::refresh) { _ ->
+                if (nextLesson != null) LessonRow(nextLesson, onClick = { onNavigate(Routes.TIMETABLE) })
+                else InfoText("Plus de cours prévu aujourd'hui.")
+            }
+            SectionBody(s.homework, vm::refresh, showLoading = false) { _: HomeworkData ->
+                if (forToday.isEmpty()) InfoText("Aucun devoir pour aujourd'hui.")
+                else forToday.forEach { h -> key(h.id) { HomeworkCompact(h) { onNavigate(Routes.HOMEWORK) } } }
+            }
+        }
+    }
+    val homeworkBlock: @Composable () -> Unit = {
+        Block {
+            SectionHeader("Prochains devoirs", onSeeAll = { onNavigate(Routes.HOMEWORK) })
+            SectionBody(s.homework, vm::refresh) { _ ->
+                if (nextHomework.isEmpty()) InfoText("Aucun devoir à venir.")
+                else nextHomework.forEach { h -> key(h.id) { HomeworkCompact(h) { onNavigate(Routes.HOMEWORK) } } }
+            }
+        }
+    }
+    val gradesBlock: @Composable () -> Unit = {
+        Block {
+            SectionHeader("Dernières notes", onSeeAll = { onNavigate(Routes.GRADES) })
+            SectionBody(s.grades, vm::refresh) { _ ->
+                if (lastGrades.isEmpty()) InfoText("Aucune note pour le moment.")
+                else lastGrades.forEach { g -> key(g.id) { GradeRow(g, onClick = { onNavigate(Routes.GRADES) }) } }
+            }
+        }
+    }
+    val tomorrowBlock: @Composable () -> Unit = {
+        Block {
+            SectionHeader("Emploi du temps de demain", onSeeAll = { onNavigate(Routes.TIMETABLE) })
+            SectionBody(s.lessons, vm::refresh) { _: List<Lesson> ->
+                if (tomorrow.isEmpty()) InfoText("Pas de cours demain.")
+                else TomorrowSummary(tomorrow) { onNavigate(Routes.TIMETABLE) }
+            }
+        }
+    }
 
     LightStatusBarIcons()
     PullToRefreshBox(
@@ -95,13 +147,13 @@ fun HomeScreen(vm: HomeViewModel, snackbar: SnackbarHostState, onNavigate: (Stri
         contentAlignment = Alignment.TopCenter,
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxHeight().widthIn(max = 720.dp).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
+            modifier = Modifier.fillMaxHeight().widthIn(max = if (wide) 1240.dp else 720.dp).fillMaxWidth(),
+            contentPadding = PaddingValues(start = hPad, end = hPad, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "hero") {
                 GradientSurface(
-                    Modifier.bleed(16.dp).fillMaxWidth(),
+                    Modifier.bleed(hPad).fillMaxWidth(),
                     shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp, topStart = 0.dp, topEnd = 0.dp),
                 ) {
                     Column(
@@ -151,106 +203,94 @@ fun HomeScreen(vm: HomeViewModel, snackbar: SnackbarHostState, onNavigate: (Stri
                                 color = Color.White.copy(alpha = 0.75f),
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatTile(
-                                Modifier.weight(1f), Icons.Outlined.Grade, "Moyenne",
+                        // Tablette / paysage : les 4 tuiles sur une ligne ; téléphone : 2 x 2.
+                        val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+                            { m -> StatTile(
+                                m, Icons.Outlined.Grade, "Moyenne",
                                 when {
                                     s.grades is LoadState.Loading -> null
                                     period?.generalAverage != null -> formatNumber(period.generalAverage)
                                     else -> "–"
                                 },
                                 if (period?.generalAverageComputed == true) "calculée" else period?.name,
-                            ) { onNavigate(Routes.GRADES) }
-                            StatTile(
-                                Modifier.weight(1f), Icons.AutoMirrored.Outlined.Assignment, "Devoirs à faire",
+                            ) { onNavigate(Routes.GRADES) } },
+                            { m -> StatTile(
+                                m, Icons.AutoMirrored.Outlined.Assignment, "Devoirs à faire",
                                 if (s.homework is LoadState.Loading) null else if (s.homework is LoadState.Error) "–" else todo.size.toString(),
                                 todo.count { it.dueDate == today.plusDays(1) }.takeIf { it > 0 }?.let { "$it pour demain" },
-                            ) { onNavigate(Routes.HOMEWORK) }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatTile(
-                                Modifier.weight(1f), Icons.Outlined.Schedule, "Prochain cours",
+                            ) { onNavigate(Routes.HOMEWORK) } },
+                            { m -> StatTile(
+                                m, Icons.Outlined.Schedule, "Prochain cours",
                                 when {
                                     s.lessons is LoadState.Loading -> null
                                     nextLesson != null -> nextLesson.start.hourMinute()
                                     else -> "–"
                                 },
                                 nextLesson?.subjectName,
-                            ) { onNavigate(Routes.TIMETABLE) }
-                            StatTile(
-                                Modifier.weight(1f), Icons.Outlined.EventBusy, "Abs. non justifiées",
+                            ) { onNavigate(Routes.TIMETABLE) } },
+                            { m -> StatTile(
+                                m, Icons.Outlined.EventBusy, "Abs. non justifiées",
                                 if (s.vieScolaire is LoadState.Loading) null else unjustified?.toString() ?: "–",
                                 null,
-                            ) { onNavigate(Routes.ABSENCES) }
+                            ) { onNavigate(Routes.ABSENCES) } },
+                        )
+                        tiles.chunked(if (window.widthDp >= 600) 4 else 2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { tile -> tile(Modifier.weight(1f)) }
+                            }
                         }
                     }
                 }
             }
             if (s.offline) item(key = "offline") { OfflineBanner(s.lastSync) }
 
-            // ----- Aujourd'hui -----
-            item(key = "todayHeader") { SectionHeader("Aujourd'hui", onSeeAll = { onNavigate(Routes.TIMETABLE) }) }
-            section(s.lessons, vm::refresh) { _ ->
-                if (nextLesson != null) {
-                    item(key = "next") { LessonRow(nextLesson, onClick = { onNavigate(Routes.TIMETABLE) }) }
-                } else {
-                    item(key = "noNext") { InfoText("Plus de cours prévu aujourd'hui.") }
+            if (wide) {
+                // Grand écran : deux colonnes (Aujourd'hui + devoirs | notes + demain).
+                item(key = "columns", contentType = "columns") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            todayBlock(); homeworkBlock()
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            gradesBlock(); tomorrowBlock()
+                        }
+                    }
                 }
-            }
-            section(s.homework, vm::refresh, showLoading = false) { _: HomeworkData ->
-                val forToday = homework.filter { it.dueDate == today && !it.done }
-                if (forToday.isEmpty()) item(key = "noTodayHw") { InfoText("Aucun devoir pour aujourd'hui.") }
-                else items(forToday, key = { "today_${it.id}" }) { h -> HomeworkCompact(h) { onNavigate(Routes.HOMEWORK) } }
-            }
-
-            // ----- Prochains devoirs -----
-            item(key = "hwHeader") { SectionHeader("Prochains devoirs", onSeeAll = { onNavigate(Routes.HOMEWORK) }) }
-            section(s.homework, vm::refresh) { _ ->
-                val next = todo.filter { it.dueDate.isAfter(today) }.take(3)
-                if (next.isEmpty()) item(key = "noHw") { InfoText("Aucun devoir à venir.") }
-                else items(next, key = { "hw_${it.id}" }) { h -> HomeworkCompact(h) { onNavigate(Routes.HOMEWORK) } }
-            }
-
-            // ----- Dernières notes -----
-            item(key = "gradesHeader") { SectionHeader("Dernières notes", onSeeAll = { onNavigate(Routes.GRADES) }) }
-            section(s.grades, vm::refresh) { data ->
-                val last = data.grades.sortedWith(compareByDescending<com.moneole.hub.domain.Grade> { it.enteredOn ?: it.date }.thenByDescending { it.date }).take(5)
-                if (last.isEmpty()) item(key = "noGrades") { InfoText("Aucune note pour le moment.") }
-                else items(last, key = { "g_${it.id}" }) { g -> GradeRow(g, onClick = { onNavigate(Routes.GRADES) }) }
-            }
-
-            // ----- Demain -----
-            item(key = "tomorrowHeader") { SectionHeader("Emploi du temps de demain", onSeeAll = { onNavigate(Routes.TIMETABLE) }) }
-            section(s.lessons, vm::refresh) { all: List<Lesson> ->
-                val tomorrow = all.filter { it.date == today.plusDays(1) }
-                if (tomorrow.isEmpty()) item(key = "noTomorrow") { InfoText("Pas de cours demain.") }
-                else item(key = "tomorrow") { TomorrowSummary(tomorrow) { onNavigate(Routes.TIMETABLE) } }
+            } else {
+                item(key = "today", contentType = "block") { todayBlock() }
+                item(key = "hw", contentType = "block") { homeworkBlock() }
+                item(key = "grades", contentType = "block") { gradesBlock() }
+                item(key = "tomorrow", contentType = "block") { tomorrowBlock() }
             }
         }
     }
 }
 
 /** Affiche un bloc de l'accueil selon son état (shimmer, erreur, vide, contenu). */
-private fun <T> LazyListScope.section(
+@Composable
+private fun <T> SectionBody(
     state: LoadState<T>,
     onRetry: () -> Unit,
     showLoading: Boolean = true,
-    content: LazyListScope.(T) -> Unit,
+    content: @Composable (T) -> Unit,
 ) {
     when (state) {
-        LoadState.Loading -> if (showLoading) item { ShimmerCard() }
-        is LoadState.Error -> item {
-            AppCard {
-                Column {
-                    Text(state.message, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = onRetry) { Text("Réessayer") }
-                }
+        LoadState.Loading -> if (showLoading) ShimmerCard()
+        is LoadState.Error -> AppCard {
+            Column {
+                Text(state.message, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = onRetry) { Text("Réessayer") }
             }
         }
-        is LoadState.Empty -> if (showLoading) item { InfoText(state.message) }
+        is LoadState.Empty -> if (showLoading) InfoText(state.message)
         is LoadState.Success -> content(state.data)
     }
+}
+
+@Composable
+private fun Block(content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
 }
 
 @Composable

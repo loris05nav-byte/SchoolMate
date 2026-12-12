@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -39,6 +39,7 @@ import com.moneole.hub.domain.TimelineItem
 import com.moneole.hub.ui.components.AppCard
 import com.moneole.hub.ui.components.FilterChipsRow
 import com.moneole.hub.ui.components.RefreshableList
+import com.moneole.hub.ui.components.fullItem
 import com.moneole.hub.ui.components.SearchField
 import com.moneole.hub.ui.components.StatusBadge
 import com.moneole.hub.ui.components.SyncLine
@@ -68,9 +69,9 @@ fun MessagesScreen(vm: MessagesViewModel, snackbar: SnackbarHostState, onOpen: (
         emptyIcon = Icons.Outlined.Mail,
         noResult = s.items.isEmpty(),
         header = {
-            item(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
-            item(key = "search") { SearchField(s.query, vm::setQuery, "Rechercher un expéditeur, un objet…") }
-            item(key = "filters") {
+            fullItem(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
+            fullItem(key = "search") { SearchField(s.query, vm::setQuery, "Rechercher un expéditeur, un objet…") }
+            fullItem(key = "filters") {
                 FilterChipsRow(
                     MessageFilter.entries.map { it to if (it == MessageFilter.UNREAD) "${it.label} (${s.unread})" else it.label },
                     s.filter,
@@ -79,7 +80,7 @@ fun MessagesScreen(vm: MessagesViewModel, snackbar: SnackbarHostState, onOpen: (
             }
         },
     ) { _ ->
-        items(s.items, key = { "m_${it.id}" }) { m -> MessageRow(m) { onOpen(m.id) } }
+        items(s.items, key = { "m_${it.id}" }, contentType = { "MessagesScreens_items" }) { m -> MessageRow(m) { onOpen(m.id) } }
     }
 }
 
@@ -145,8 +146,8 @@ fun MessageDetailScreen(vm: MessageDetailViewModel, snackbar: SnackbarHostState)
     LaunchedEffect(msg, snack) { (snack ?: msg)?.let { snackbar.showSnackbar(it); vm.consumeMessage() } }
     LaunchedEffect(Unit) { vm.openFile.collect { openDownloadedFile(context, it) } }
 
-    RefreshableList(state = state, refreshing = refreshing, onRefresh = vm::refresh, emptyIcon = Icons.Outlined.Mail) { m ->
-        item(key = "head") {
+    RefreshableList(state = state, refreshing = refreshing, onRefresh = vm::refresh, emptyIcon = Icons.Outlined.Mail, singleColumn = true) { m ->
+        fullItem(key = "head") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(m.subject, style = MaterialTheme.typography.titleLarge)
                 Text(m.from, style = MaterialTheme.typography.labelLarge)
@@ -156,14 +157,14 @@ fun MessageDetailScreen(vm: MessageDetailViewModel, snackbar: SnackbarHostState)
                 }
             }
         }
-        item(key = "body") {
+        fullItem(key = "body") {
             AppCard {
                 SelectionContainer {
                     Text(m.content.ifBlank { "(Message vide)" }, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
-        if (m.attachments.isNotEmpty()) item(key = "files") {
+        if (m.attachments.isNotEmpty()) fullItem(key = "files") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 m.attachments.forEach { a ->
@@ -192,14 +193,14 @@ fun TimelineScreen(vm: TimelineViewModel, snackbar: SnackbarHostState) {
         emptyIcon = Icons.Outlined.Timeline,
         noResult = s.items.isEmpty(),
         header = {
-            item(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
-            item(key = "search") { SearchField(s.query, vm::setQuery, "Rechercher dans l'activité…") }
-            if (s.types.size > 1) item(key = "types") {
+            fullItem(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
+            fullItem(key = "search") { SearchField(s.query, vm::setQuery, "Rechercher dans l'activité…") }
+            if (s.types.size > 1) fullItem(key = "types") {
                 FilterChipsRow(listOf<Pair<String?, String>>(null to "Tout") + s.types.map { it to it }, s.type, vm::setType)
             }
         },
     ) { _ ->
-        items(s.items.size, key = { "t_$it" }) { i -> TimelineRow(s.items[i]) }
+        items(s.items.size, key = { "t_$it" }, contentType = { "MessagesScreens_size" }) { i -> TimelineRow(s.items[i]) }
     }
 }
 

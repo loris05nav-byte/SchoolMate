@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -49,10 +51,10 @@ class MessagesViewModel(repo: EdRepository) : ViewModel() {
             }
         }.filter { matchesQuery(q, it.subject, it.from) }
         MessagesUiState(load, r, q, f, items, all.count { !it.read })
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, MessagesUiState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, MessagesUiState())
 
     init { loader.load() }
-    fun refresh() = loader.load()
+    fun refresh() = loader.load(force = true)
     fun consumeMessage() = loader.consumeMessage()
     fun setQuery(q: String) { query.value = q }
     fun setFilter(f: MessageFilter) { filter.value = f }
@@ -64,7 +66,7 @@ class MessageDetailViewModel(
     messageId: Long,
 ) : ViewModel() {
     private val loader = Loader(this, "Message vide.", { _: MessageDetail -> false },
-        { repo.cachedMessage(messageId) }, { repo.message(messageId) })
+        { repo.cachedMessage(messageId) }, { f -> repo.message(messageId, f) })
     val state = loader.state
     val refreshing = loader.refreshing
     val message = loader.message
@@ -75,7 +77,7 @@ class MessageDetailViewModel(
     val snack: StateFlow<String?> = _snack
 
     init { loader.load() }
-    fun refresh() = loader.load()
+    fun refresh() = loader.load(force = true)
     fun consumeMessage() { loader.consumeMessage(); _snack.value = null }
 
     fun openAttachment(a: Attachment) {
@@ -111,10 +113,10 @@ class TimelineViewModel(repo: EdRepository) : ViewModel() {
         val all = (load as? LoadState.Success)?.data.orEmpty()
         val items = all.filter { t == null || it.type == t }.filter { matchesQuery(q, it.title, it.subtitle, it.content, it.type) }
         TimelineUiState(load, r, q, t, all.map { it.type }.filter { it.isNotBlank() }.distinct().sorted(), items)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, TimelineUiState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, TimelineUiState())
 
     init { loader.load() }
-    fun refresh() = loader.load()
+    fun refresh() = loader.load(force = true)
     fun consumeMessage() = loader.consumeMessage()
     fun setQuery(q: String) { query.value = q }
     fun setType(t: String?) { type.value = t }

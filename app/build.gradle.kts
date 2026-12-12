@@ -20,7 +20,11 @@ android {
 
     buildTypes {
         release {
+            // Build optimisé (R8, non débogable) : beaucoup plus fluide que le build debug.
+            // Signé avec la clé debug locale pour pouvoir l'installer directement.
             isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -30,6 +34,12 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+        freeCompilerArgs += listOf(
+            // Moins de recompositions : saut des composables même avec des paramètres « instables ».
+            "-P", "plugin:androidx.compose.compiler.plugins.kotlin:experimentalStrongSkipping=true",
+            "-P", "plugin:androidx.compose.compiler.plugins.kotlin:stabilityConfigurationPath=" +
+                project.layout.projectDirectory.file("compose-stability.conf").asFile.absolutePath,
+        )
     }
     buildFeatures {
         compose = true
@@ -73,4 +83,6 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    // Applique les profils de compilation fournis par Compose dès l'installation (démarrage et défilement plus rapides).
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
 }

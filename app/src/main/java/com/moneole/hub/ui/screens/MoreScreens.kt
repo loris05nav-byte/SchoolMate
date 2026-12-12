@@ -65,7 +65,7 @@ private fun ScreenColumn(content: androidx.compose.foundation.lazy.LazyListScope
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.fillMaxHeight().widthIn(max = 720.dp).fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(com.moneole.hub.ui.adaptive.LocalWindowInfo.current.horizontalPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )

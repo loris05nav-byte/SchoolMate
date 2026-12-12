@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -29,7 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Grade
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +53,7 @@ import com.moneole.hub.domain.Period
 import com.moneole.hub.ui.components.AppCard
 import com.moneole.hub.ui.components.FilterChipsRow
 import com.moneole.hub.ui.components.RefreshableList
+import com.moneole.hub.ui.components.fullItem
 import com.moneole.hub.ui.components.SearchField
 import com.moneole.hub.ui.components.SyncLine
 import com.moneole.hub.utils.formatNumber
@@ -75,18 +78,18 @@ fun GradesScreen(vm: GradesViewModel, snackbar: SnackbarHostState) {
         emptyIcon = Icons.Outlined.Grade,
         noResult = f.tab == GradesTab.GRADES && s.grades.isEmpty(),
         header = {
-            item(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
-            item(key = "search") { SearchField(f.query, vm::setQuery, "Rechercher une note, une matière…") }
-            if (s.periods.isNotEmpty()) item(key = "periods") {
+            fullItem(key = "sync") { SyncLine(s.load.syncedAt, s.refreshing, vm::refresh) }
+            fullItem(key = "search") { SearchField(f.query, vm::setQuery, "Rechercher une note, une matière…") }
+            if (s.periods.isNotEmpty()) fullItem(key = "periods") {
                 FilterChipsRow(s.periods.map { it.code to it.name }, f.periodCode ?: "", vm::setPeriod)
             }
-            item(key = "tab") { SegmentedPill(GradesTab.entries.map { it to it.label }, f.tab, vm::setTab) }
+            fullItem(key = "tab") { SegmentedPill(GradesTab.entries.map { it to it.label }, f.tab, vm::setTab) }
         },
     ) { _ ->
-        s.selectedPeriod?.let { p -> item(key = "avg") { GeneralAverageCard(p) } }
+        s.selectedPeriod?.let { p -> fullItem(key = "avg") { GeneralAverageCard(p) } }
         when (f.tab) {
             GradesTab.GRADES -> {
-                item(key = "subjects") {
+                fullItem(key = "subjects") {
                     FilterChipsRow(
                         listOf<Pair<String?, String>>(null to "Toutes") + s.subjects.map { it.first to it.second },
                         f.subjectCode,
@@ -94,10 +97,10 @@ fun GradesScreen(vm: GradesViewModel, snackbar: SnackbarHostState) {
                         dotFor = { it },
                     )
                 }
-                item(key = "sort") {
+                fullItem(key = "sort") {
                     FilterChipsRow(GradeSort.entries.map { it to it.label }, f.sort, vm::setSort)
                 }
-                items(s.grades, key = { "grade_${it.id}_${it.subjectCode}" }) { g ->
+                items(s.grades, key = { "grade_${it.id}_${it.subjectCode}" }, contentType = { "GradesScreen_grades" }) { g ->
                     GradeRow(
                         g,
                         expanded = expandedId == g.id,
@@ -107,8 +110,8 @@ fun GradesScreen(vm: GradesViewModel, snackbar: SnackbarHostState) {
             }
             GradesTab.AVERAGES -> {
                 val subjects = s.selectedPeriod?.subjects.orEmpty()
-                if (subjects.isEmpty()) item(key = "noAvg") { InfoText("Aucune moyenne par matière publiée pour cette période.") }
-                else items(subjects, key = { "avg_${it.code}_${it.name}" }) { sa -> SubjectAverageRow(sa) }
+                if (subjects.isEmpty()) fullItem(key = "noAvg") { InfoText("Aucune moyenne par matière publiée pour cette période.") }
+                else items(subjects, key = { "avg_${it.code}_${it.name}" }, contentType = { "GradesScreen_subjects" }) { sa -> SubjectAverageRow(sa) }
             }
         }
     }
@@ -117,7 +120,7 @@ fun GradesScreen(vm: GradesViewModel, snackbar: SnackbarHostState) {
 @Composable
 private fun SubjectAverageRow(sa: SubjectAverage) {
     val color = subjectColor(sa.code.ifBlank { sa.name })
-    val progress by animateFloatAsState(((sa.average ?: 0.0) / 20.0).toFloat().coerceIn(0f, 1f), tween(700), label = "avg")
+    val progress = animateFloatAsState(((sa.average ?: 0.0) / 20.0).toFloat().coerceIn(0f, 1f), tween(700), label = "avg")
     AppCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -138,10 +141,18 @@ private fun SubjectAverageRow(sa: SubjectAverage) {
                 }
                 Text(formatNumber(sa.average), style = MaterialTheme.typography.titleMedium, color = color)
             }
-            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.12f))) {
-                Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(RoundedCornerShape(50))
-                    .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.7f), color))))
-            }
+            // Barre dessinée directement : l'animation ne recompose pas la carte.
+            Box(
+                Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.12f))
+                    .drawBehind {
+                        val w = size.width * progress.value
+                        if (w > 0f) drawRoundRect(
+                            Brush.horizontalGradient(listOf(color.copy(alpha = 0.7f), color), endX = w),
+                            size = Size(w, size.height),
+                            cornerRadius = CornerRadius(size.height / 2, size.height / 2),
+                        )
+                    },
+            )
         }
     }
 }
